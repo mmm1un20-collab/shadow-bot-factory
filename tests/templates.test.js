@@ -11,9 +11,9 @@ const path = require('node:path');
 const { discoverTemplates, readTemplateMeta } = require('../services/templateService');
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
-const EXPECTED = ['ai', 'custom-maker', 'files', 'group-admin', 'multitools', 'node-hosting', 'python-hosting', 'store', 'support'];
+const EXPECTED = ['ai', 'custom-maker', 'files', 'group-admin', 'multitools', 'node-hosting', 'php-hosting', 'python-hosting', 'store', 'support'];
 
-test('كل القوالب التسعة موجودة وتُكتشف', () => {
+test('كل القوالب العشرة موجودة وتُكتشف', () => {
   const { found, rejected } = discoverTemplates(TEMPLATES_DIR);
   assert.deepEqual(rejected, [], `قوالب مرفوضة: ${JSON.stringify(rejected)}`);
   const ids = found.map((t) => t.id).sort();

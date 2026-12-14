@@ -96,6 +96,7 @@ function buildConfig(env = process.env) {
     // --- المسارات الخارجية ---
     nodeBinary: str(env.NODE_BINARY, 'node'),
     pythonBinary: str(env.PYTHON_BINARY, 'python3'),
+    phpBinary: str(env.PHP_BINARY, 'php'),
 
     // --- إضافات التشغيل ---
     publicBaseUrl: str(env.PUBLIC_BASE_URL, ''),

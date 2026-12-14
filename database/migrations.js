@@ -163,6 +163,27 @@ const migrations = [
       ALTER TABLE bot_instances ADD COLUMN last_exit_code INTEGER;
     `,
   },
+  {
+    version: 3,
+    name: 'factory_buttons',
+    sql: `
+      CREATE TABLE IF NOT EXISTS factory_buttons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        runtime TEXT NOT NULL CHECK (runtime IN ('python', 'node', 'php')),
+        dir TEXT NOT NULL,
+        entry_file TEXT NOT NULL,
+        needs_token INTEGER NOT NULL DEFAULT 1 CHECK (needs_token IN (0, 1)),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_factory_buttons_enabled ON factory_buttons (enabled);
+      ALTER TABLE bots ADD COLUMN button_id INTEGER REFERENCES factory_buttons (id) ON DELETE SET NULL;
+    `,
+  },
 ];
 
 function applyMigrations(conn, log = () => {}) {

@@ -76,10 +76,10 @@ function ensureCanCreate(ctx, deps) {
   return max;
 }
 
-async function askName(ctx, deps, templateId) {
+async function askName(ctx, deps, templateId, extra = {}) {
   const session = ctx.session;
   session.step = 'create:name';
-  session.data = { templateId };
+  session.data = { templateId, ...extra };
   deps.session.set(ctx.chat.id, session);
   await show(
     ctx,
@@ -226,7 +226,9 @@ async function renderConfirm(ctx, deps) {
   const lines = [
     '🧾 <b>مراجعة الإنشاء</b>',
     '',
-    `🧩 القالب: <b>${escapeHtml(template ? template.name : data.templateId)}</b>`,
+    data.buttonId
+      ? `🧩 البوت الجاهز: <b>${escapeHtml(data.buttonLabel || 'زر')}</b>`
+      : `🧩 القالب: <b>${escapeHtml(template ? template.name : data.templateId)}</b>`,
     `📝 الاسم: <b>${escapeHtml(data.name || '')}</b>`,
     `🤖 البوت: @${escapeHtml(data.username || '')}`,
     `🖥 الاستضافة: ${escapeHtml(hosting.driver === 'docker' ? 'Docker (حاويات معزولة)' : 'عمليات منفصلة مع حدود ومراقبة')}`,
@@ -284,7 +286,7 @@ async function doCreate(ctx, deps) {
       tokenEncrypted: data.tokenEnc,
       telegramBotId: data.telegramBotId,
       username: data.username,
-      settings: {},
+      settings: data.buttonId ? { buttonId: Number(data.buttonId) } : {},
       memoryLimitMb: deps.config.defaultMemoryMb,
       cpuLimit: deps.config.defaultCpuLimit,
       diskLimitMb: deps.config.defaultDiskMb,

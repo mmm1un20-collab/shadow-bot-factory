@@ -154,6 +154,7 @@ function createMainBot({ db, config, logger, pm }) {
   require('../handlers/account')({ bot, router, deps });
   require('../handlers/settings')({ bot, router, deps });
   require('../handlers/admin')({ bot, router, deps });
+  require('../handlers/buttons')({ bot, router, deps });
   require('../handlers/textRouter')({ bot, router, deps });
 
   async function handleHandlerError(ctx, err) {

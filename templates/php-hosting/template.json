@@ -1,0 +1,17 @@
+{
+  "id": "php-hosting",
+  "name": "استضافة PHP",
+  "description": "بوت يستضيف مشاريع PHP: استقبال ملف .php أو ZIP، تثبيت composer.json إن وُجد، تشغيل وإدارة المشروع مع سجلات.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "استقبال ملف .php أو أرشيف .zip",
+    "تثبيت composer.json تلقائياً إن كان composer متاحاً",
+    "تشغيل كل مشروع كعملية فرعية (php) منفصلة",
+    "سجلات مباشرة وإيقاف وإعادة تشغيل وحذف وقائمة ملفات",
+    "مجلد منفصل لكل مستخدم وعزل بين المشاريع"
+  ],
+  "commands": ["/start", "/projects", "/help", "/cancel"]
+}

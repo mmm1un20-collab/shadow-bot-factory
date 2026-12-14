@@ -38,6 +38,13 @@ const RUNTIME_CONFIG = {
     installFile: 'package.json',
     binary: 'node',
   },
+  php: {
+    label: 'PHP',
+    entryCandidates: ['index.php', 'bot.php', 'main.php', 'app.php', 'run.php'],
+    extensions: ['.php'],
+    installFile: 'composer.json',
+    binary: 'php',
+  },
 };
 
 function nowIso() {
@@ -298,6 +305,19 @@ class MiniHost {
     const installPath = path.join(dir, this.config.installFile);
     if (!fs.existsSync(installPath)) return { ok: true, skipped: true };
 
+    if (this.runtime === 'php') {
+      // composer اختياري: إن وُجد ملف composer.json وcomposer مثبتاً نثبّت الحزم، وإلا نكمل
+      const { commandExists } = { commandExists: (bin) => {
+        try { require('child_process').execFileSync(bin, ['--version'], { stdio: 'ignore', timeout: 5000 }); return true; } catch (_) { return false; }
+      } };
+      if (!commandExists('composer')) {
+        return { ok: true, skipped: true, message: 'composer غير متاح — تم تخطي تثبيت الحزم' };
+      }
+      return execFileAsync('composer', ['install', '--no-dev', '--no-interaction', '--no-progress'], {
+        cwd: dir,
+        env: { PATH: process.env.PATH, HOME: dir },
+      });
+    }
     if (this.runtime === 'python') {
       const deps = path.join(dir, '.deps');
       fs.mkdirSync(deps, { recursive: true });
@@ -347,6 +367,8 @@ class MiniHost {
     if (this.runtime === 'python') {
       base.PYTHONPATH = path.join(project.dir, '.deps');
       base.PYTHONUNBUFFERED = '1';
+    } else if (this.runtime === 'php') {
+      base.PHP_CLI_SERVER_WORKERS = '1';
     } else {
       base.NODE_ENV = 'production';
     }

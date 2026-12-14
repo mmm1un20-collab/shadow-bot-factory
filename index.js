@@ -70,6 +70,7 @@ async function main() {
 
   // 2) القوالب
   const sync = templateService.syncTemplates(db, path.join(__dirname, 'templates'), (message) => logger.warn(message));
+  templateService.ensureBuiltinTemplates(db);
   logger.info('تم تحميل القوالب', { inserted: sync.inserted, updated: sync.updated, rejected: sync.rejected.length });
 
   // 3) محرك الاستضافة
@@ -86,11 +87,9 @@ async function main() {
   const session = new SessionStore(db);
 
   // تشغيل استقبال التحديثات عبر حلقة polling خاصة بنا.
-  let launched = false;
   try {
     const me = await bot.telegram.getMe();
     bot.botInfo = me;
-    launched = true;
     pollUpdates(bot, config.botToken, logger, () => shuttingDown).catch((err) => {
       logger.error('توقفت حلقة استقبال التحديثات', { error: String(err && err.message) });
     });

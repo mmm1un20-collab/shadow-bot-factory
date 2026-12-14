@@ -43,7 +43,8 @@ async function renderHome(ctx, deps) {
   ];
   await show(ctx, lines.join('\n'), [
     [btn('👥 المستخدمون', 'adm:users:0'), btn('🤖 البوتات', 'adm:bots:0')],
-    [btn('🧩 القوالب', 'adm:templates'), btn('🖥 الخوادم', 'adm:servers')],
+    [btn('🧩 القوالب', 'adm:templates'), btn('🔘 أزرار البوتات', 'adm:buttons')],
+    [btn('🖥 الخوادم', 'adm:servers')],
     [btn('📨 طلبات الإنشاء', 'adm:requests'), btn('📈 المراقبة', 'adm:monitor')],
     [btn('🪵 سجلات الأخطاء', 'adm:errors'), btn('📢 الإعلانات', 'adm:broadcast')],
     [btn('⚙️ إعدادات المنصة', 'adm:settings'), btn('💾 النسخ الاحتياطي', 'adm:backup')],

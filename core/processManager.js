@@ -61,9 +61,9 @@ class ProcessManager {
    * يثبّت اعتماديات قالب Python مرة واحدة داخل مجلد بيانات النسخة (.deps).
    * لا يُثبَّت شيء داخل مجلد المشروع، ولا تُكتب أي حزمة في نظام المنصة.
    */
-  async ensurePythonDeps(template, dataDir) {
+  async ensurePythonDeps(template, dataDir, explicitReqFile = null) {
     const templateDir = path.join(this.config.root, 'templates', template.id);
-    const reqFile = path.join(templateDir, 'requirements.txt');
+    const reqFile = explicitReqFile || path.join(templateDir, 'requirements.txt');
     const depsDir = path.join(dataDir, '.deps');
     const marker = path.join(depsDir, '.installed');
     if (!fs.existsSync(reqFile)) return { ok: true, skipped: true };
@@ -145,7 +145,7 @@ class ProcessManager {
    * يبني بيئة نظيفة للعملية الفرعية.
    * لا ترث أي سر من المنصة: لا BOT_TOKEN الرئيسي، ولا ENCRYPTION_KEY، ولا مسار قاعدة المنصة.
    */
-  buildEnv({ instance, bot, template, token, dataDir }) {
+  buildEnv({ instance, bot, template, token, dataDir, runtime = null }) {
     const owner = this.db.prepare('SELECT telegram_id, username, first_name FROM users WHERE id = ?').get(bot.user_id) || {};
     const env = {
       PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
@@ -177,7 +177,8 @@ class ProcessManager {
       SHADOW_LOG_LEVEL: this.config.logLevel,
     };
 
-    if (template.runtime === 'python') {
+    const effectiveRuntime = runtime || template.runtime;
+    if (effectiveRuntime === 'python') {
       env.PYTHONPATH = [path.join(dataDir, '.deps'), path.join(this.config.root, 'templates', template.id)].join(path.delimiter);
       env.PYTHONUNBUFFERED = '1';
     }
@@ -288,16 +289,29 @@ class ProcessManager {
       }
 
       const dataDir = this.instanceDir(bot.id);
-      const entryPath = template.runtime === 'python'
-        ? path.join(this.config.root, 'templates', template.id, template.entry)
-        : path.join(this.config.root, 'core', 'instanceRunner.js');
+      // زر جاهز: الملف الذي رفعه الأدمن هو البوت، وبيئته من نوع الملف نفسه
+      let runtime = template.runtime;
+      let entryPath;
+      let depsReqFile = null;
+      if (template.id === 'factory-button') {
+        const settings = (() => { try { return JSON.parse(bot.settings || '{}'); } catch (_) { return {}; } })();
+        const button = this.db.prepare('SELECT * FROM factory_buttons WHERE id = ?').get(Number(settings.buttonId));
+        if (!button || !button.enabled) throw new AppError('NOT_FOUND', 'هذا الزر غير متاح حالياً.');
+        runtime = button.runtime;
+        entryPath = path.join(button.dir, button.entry_file);
+        if (runtime === 'python') depsReqFile = path.join(button.dir, 'requirements.txt');
+      } else {
+        entryPath = runtime === 'node'
+          ? path.join(this.config.root, 'core', 'instanceRunner.js')
+          : path.join(this.config.root, 'templates', template.id, template.entry);
+      }
 
       if (!fs.existsSync(entryPath)) {
         throw new AppError('INTERNAL', `ملف تشغيل القالب غير موجود: ${template.entry}`);
       }
 
-      if (template.runtime === 'python') {
-        const deps = await this.ensurePythonDeps(template, dataDir);
+      if (runtime === 'python') {
+        const deps = await this.ensurePythonDeps(template, dataDir, depsReqFile);
         if (!deps.ok) {
           const reason = `تعذر تثبيت مكتبات القالب: ${String(deps.message || '').slice(0, 200)}`;
           this.db.prepare("UPDATE bot_instances SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?")
@@ -314,11 +328,11 @@ class ProcessManager {
         .run(new Date().toISOString(), instance.id);
       logService.append(this.db, instance.id, 'system', `بدأ التشغيل بواسطة ${actor} (${template.id})`);
 
-      const env = this.buildEnv({ instance, bot, template, token, dataDir });
+      const env = this.buildEnv({ instance, bot, template, token, dataDir, runtime });
       const spec = {
         instanceId: instance.id,
         botId: bot.id,
-        runtime: template.runtime,
+        runtime,
         entryPath,
         cwd: dataDir,
         env,
@@ -328,6 +342,7 @@ class ProcessManager {
         networkAllowed: Boolean(instance.network_allowed),
         nodeBinary: this.config.nodeBinary,
         pythonBinary: this.config.pythonBinary,
+        phpBinary: this.config.phpBinary,
         onLine: (stream, line) => this.handleLine(instance.id, stream, line),
         onExit: (info) => this.handleExit(instance.id, info),
       };

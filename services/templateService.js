@@ -76,6 +76,25 @@ function syncTemplates(db, templatesDir, log = () => {}) {
   return { inserted, updated, rejected, found };
 }
 
+/** قالب داخلي: بوت من زر رفعَه الأدمن (ملف الأدمن نفسه هو البوت) */
+function ensureBuiltinTemplates(db) {
+  const ts = new Date().toISOString();
+  const existing = db.prepare('SELECT id FROM bot_templates WHERE id = ?').get('factory-button');
+  if (!existing) {
+    db.prepare(
+      'INSERT INTO bot_templates (id, name, description, runtime, entry, version, enabled, features, commands, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
+    ).run(
+      'factory-button',
+      'بوت جاهز (زر من الأدمن)',
+      'بوت ينفّذ الملف الذي رفعه الأدمن كزر جاهز، ويستخدم توكن المستخدم نفسه.',
+      'node', 'index.js', '1.0.0',
+      JSON.stringify(['سلوك جاهز من الأدمن', 'المستخدم يضيف توكنه فقط', 'عزل كامل لكل مستخدم']),
+      JSON.stringify([]), ts, ts
+    );
+  }
+  return 'factory-button';
+}
+
 function listEnabled(db) {
   return db.prepare('SELECT * FROM bot_templates WHERE enabled = 1 ORDER BY name').all();
 }
@@ -102,4 +121,4 @@ function parseJsonArray(value) {
   }
 }
 
-module.exports = { discoverTemplates, syncTemplates, listEnabled, listAll, getById, setEnabled, parseJsonArray, readTemplateMeta };
+module.exports = { discoverTemplates, syncTemplates, ensureBuiltinTemplates, listEnabled, listAll, getById, setEnabled, parseJsonArray, readTemplateMeta };

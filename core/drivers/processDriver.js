@@ -19,6 +19,9 @@ class ProcessDriver {
     if (spec.runtime === 'python') {
       return { cmd: spec.pythonBinary || this.config.pythonBinary || 'python3', args: [spec.entryPath] };
     }
+    if (spec.runtime === 'php') {
+      return { cmd: spec.phpBinary || this.config.phpBinary || 'php', args: [spec.entryPath] };
+    }
     return { cmd: spec.nodeBinary || this.config.nodeBinary || 'node', args: [spec.entryPath] };
   }
 
