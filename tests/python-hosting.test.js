@@ -256,7 +256,7 @@ print(json.dumps({
 }))
 `);
   const out = execFileSync('python3', [probe], {
-    env: { PATH: process.env.PATH, SHADOW_DATA_DIR: dataDir, SHADOW_BOT_TOKEN: TOKEN, HOSTBOT_KEEP_ALIVE: '0' },
+    env: { PATH: process.env.PATH, SHADOW_DATA_DIR: dataDir, SHADOW_BOT_TOKEN: TOKEN, SHADOW_OWNER_TELEGRAM_ID: '555000', HOSTBOT_KEEP_ALIVE: '0' },
     encoding: 'utf8', timeout: 60000,
   });
   const r = JSON.parse(out.trim().split('\n').pop());

@@ -45,7 +45,15 @@ def keep_alive():
 #   Windows (PowerShell):  $env:TELEGRAM_BOT_TOKEN = "<your token>"
 #   Linux / macOS:         export TELEGRAM_BOT_TOKEN="<your token>"
 TOKEN = (os.environ.get('SHADOW_BOT_TOKEN') or os.environ.get('TELEGRAM_BOT_TOKEN') or '').strip()
-OWNER_ID = int(os.environ.get('SHADOW_OWNER_TELEGRAM_ID') or os.environ.get('OWNER_ID') or 7998804809)
+_OWNER_RAW = str(os.environ.get('SHADOW_OWNER_TELEGRAM_ID') or os.environ.get('OWNER_ID') or '').strip()
+if not _OWNER_RAW.isdigit():
+    raise SystemExit(
+        'SHADOW_OWNER_TELEGRAM_ID is not set.\n'
+        'Set the environment variable to the numeric Telegram id of the bot owner:\n'
+        '  Windows (PowerShell):  $env:SHADOW_OWNER_TELEGRAM_ID = "<numeric id>"\n'
+        '  Linux / macOS:         export SHADOW_OWNER_TELEGRAM_ID="<numeric id>"'
+    )
+OWNER_ID = int(_OWNER_RAW)
 ADMIN_ID = int(os.environ.get('ADMIN_ID') or OWNER_ID)
 YOUR_USERNAME = '@v_ff44'
 UPDATE_CHANNEL = 'https://t.me/Sh_V1_ow'
