@@ -39,8 +39,13 @@ const stubPm = {
   const origCallApi = Telegram.prototype.callApi;
   Telegram.prototype.callApi = async function (method, payload, opts) {
     const result = await origCallApi.call(this, method, payload, opts);
-    if (method === 'sendMessage') {
-      console.log(`sendMessage ok: message_id=${result && result.message_id} chat=${payload && payload.chat_id}`);
+    if (method === 'sendMessage' || method === 'editMessageText') {
+      const kb = payload && payload.reply_markup;
+      const labels = kb && kb.inline_keyboard ? kb.inline_keyboard.flat().map((b) => b.text) : [];
+      const first = String((payload && payload.text) || '').replace(/<[^>]+>/g, '').split('\n')[0];
+      console.log(`${method} ok: message_id=${result && result.message_id} chat=${payload && payload.chat_id} buttons=${labels.length}`);
+      console.log(`  title: ${first}`);
+      console.log(`  labels: ${labels.join(' , ')}`);
     }
     return result;
   };
@@ -63,6 +68,27 @@ const stubPm = {
       entities: [{ offset: 0, length: 6, type: 'bot_command' }],
     },
   };
+
+  const press = (process.argv[2] || '').trim();
+  if (press) {
+    const cbUpdate = {
+      update_id: now + 1,
+      callback_query: {
+        id: String(now),
+        from: update.message.from,
+        chat_instance: 'smoke',
+        data: press,
+        message: { message_id: 1, from: { id: me.id, is_bot: true, first_name: me.first_name, username: me.username }, chat: update.message.chat, date: now, text: 'smoke' },
+      },
+    };
+    try {
+      await bot.handleUpdate(cbUpdate);
+      console.log(`SMOKE OK: callback ${press} handled without error`);
+    } catch (err) {
+      console.error(`SMOKE FAILED on ${press}:`, (err && err.message) || err);
+      process.exitCode = 1;
+    }
+  }
 
   try {
     await bot.handleUpdate(update);
