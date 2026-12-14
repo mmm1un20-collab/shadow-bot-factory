@@ -48,30 +48,21 @@ async function main() {
   deps.bot = bot;
   const session = new SessionStore(db);
 
+  // تشغيل استقبال التحديثات.
+  // ملاحظة: في بعض البيئات لا يُنهي telegraf وعده في launch() أبداً،
+  // لذلك نتحقق من الهوية أولاً ثم نشغّل الاستقبال دون انتظاره.
   let launched = false;
-  for (let attempt = 1; attempt <= 5 && !launched; attempt += 1) {
-    try {
-      await bot.launch({ dropPendingUpdates: false });
-      launched = true;
-    } catch (err) {
-      const description = String((err && err.message) || err);
-      if (/401|Unauthorized|404|Not Found/i.test(description)) {
-        logger.error('التوكن غير صالح أو البوت غير موجود - راجع BOT_TOKEN في ملف .env');
-        process.stderr.write('✖ BOT_TOKEN مرفوض من Telegram (401/404). تحقق من التوكن في .env ثم أعد التشغيل.\n');
-        await pm.shutdown();
-        db.close();
-        process.exit(1);
-      }
-      logger.warn('فشل تشغيل البوت الرئيسي، إعادة محاولة', { attempt, error: description });
-      if (/409|Conflict|terminated by other getUpdates/i.test(description) && attempt === 1) {
-        try { await bot.telegram.deleteWebhook({ drop_pending_updates: false }); } catch (_) { /* تجاهل */ }
-      }
-      await new Promise((resolve) => setTimeout(resolve, Math.min(30000, 2000 * attempt)));
-    }
-  }
-
-  if (!launched) {
-    logger.error('تعذر تشغيل البوت الرئيسي بعد 5 محاولات');
+  try {
+    await bot.telegram.getMe();
+    bot.launch({ dropPendingUpdates: false }).catch((err) => {
+      logger.error('توقف استقبال التحديثات', { error: String(err && err.message) });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    launched = true;
+  } catch (err) {
+    const description = String((err && err.message) || err);
+    logger.error('تعذر تشغيل البوت الرئيسي', { error: description });
+    process.stderr.write('\u2716 BOT_TOKEN مرفوض من Telegram. تحقق من التوكن في .env ثم أعد التشغيل.\n');
     await pm.shutdown();
     db.close();
     process.exit(1);
