@@ -16,6 +16,40 @@ const { SessionStore } = require('./core/session');
 
 const logger = createLogger({ scope: 'main', level: config.logLevel, logDir: config.logDir });
 
+/**
+ * حلقة استقبال التحديثات (long polling) مباشرة عبر Telegram API.
+ * لا نعتمد على bot.launch() لأن وعده لا ينتهي في بعض بيئات الاستضافة.
+ */
+async function pollUpdates(bot, token, logger) {
+  let offset = 0;
+  for (;;) {
+    try {
+      const query = offset ? `?timeout=25&offset=${offset}` : '?timeout=25';
+      const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates${query}`);
+      const data = await res.json();
+      if (!data.ok) {
+        logger.warn('استجابة غير ناجحة من Telegram', { code: data.error_code, description: data.description });
+        if (data.error_code === 409) {
+          try { await fetch(`https://api.telegram.org/bot${token}/deleteWebhook?drop_pending_updates=false`); } catch (_) { /* تجاهل */ }
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      for (const update of data.result || []) {
+        offset = update.update_id + 1;
+        try {
+          await bot.handleUpdate(update);
+        } catch (err) {
+          logger.error('فشل معالجة تحديث', { error: String(err && err.message) });
+        }
+      }
+    } catch (err) {
+      logger.warn('خطأ في استقبال التحديثات', { error: String(err && err.message) });
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+}
+
 async function main() {
   const errors = validateConfig(config);
   if (errors.length) {
@@ -48,21 +82,20 @@ async function main() {
   deps.bot = bot;
   const session = new SessionStore(db);
 
-  // تشغيل استقبال التحديثات.
-  // ملاحظة: في بعض البيئات لا يُنهي telegraf وعده في launch() أبداً،
-  // لذلك نتحقق من الهوية أولاً ثم نشغّل الاستقبال دون انتظاره.
+  // تشغيل استقبال التحديثات عبر حلقة polling خاصة بنا.
   let launched = false;
   try {
-    await bot.telegram.getMe();
-    bot.launch({ dropPendingUpdates: false }).catch((err) => {
-      logger.error('توقف استقبال التحديثات', { error: String(err && err.message) });
-    });
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const me = await bot.telegram.getMe();
+    bot.botInfo = me;
     launched = true;
+    pollUpdates(bot, config.botToken, logger).catch((err) => {
+      logger.error('توقفت حلقة استقبال التحديثات', { error: String(err && err.message) });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
   } catch (err) {
     const description = String((err && err.message) || err);
     logger.error('تعذر تشغيل البوت الرئيسي', { error: description });
-    process.stderr.write('\u2716 BOT_TOKEN مرفوض من Telegram. تحقق من التوكن في .env ثم أعد التشغيل.\n');
+    process.stderr.write('BOT_TOKEN مرفوض من Telegram. تحقق من التوكن في .env ثم أعد التشغيل.\n');
     await pm.shutdown();
     db.close();
     process.exit(1);
