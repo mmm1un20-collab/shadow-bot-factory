@@ -34,15 +34,18 @@ const stubPm = {
   applyMigrations(db, () => {});
   templateService.syncTemplates(db, path.join(__dirname, '..', 'templates'), () => {});
 
-  const { bot } = createMainBot({ db, config, logger, pm: stubPm });
-  const origCallApi = bot.telegram.callApi.bind(bot.telegram);
-  bot.telegram.callApi = async (method, payload, opts) => {
-    const result = await origCallApi(method, payload, opts);
+  // handleUpdate يبني عميل Telegram جديداً لكل تحديث، لذا نرقب على prototype.
+  const Telegram = require('../node_modules/telegraf/lib/core/network/client').default;
+  const origCallApi = Telegram.prototype.callApi;
+  Telegram.prototype.callApi = async function (method, payload, opts) {
+    const result = await origCallApi.call(this, method, payload, opts);
     if (method === 'sendMessage') {
       console.log(`sendMessage ok: message_id=${result && result.message_id} chat=${payload && payload.chat_id}`);
     }
     return result;
   };
+
+  const { bot } = createMainBot({ db, config, logger, pm: stubPm });
   const me = await bot.telegram.getMe();
   bot.botInfo = me;
   console.log(`getMe ok: @${me.username} (id ${me.id})`);

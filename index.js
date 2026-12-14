@@ -20,9 +20,10 @@ const logger = createLogger({ scope: 'main', level: config.logLevel, logDir: con
  * حلقة استقبال التحديثات (long polling) مباشرة عبر Telegram API.
  * لا نعتمد على bot.launch() لأن وعده لا ينتهي في بعض بيئات الاستضافة.
  */
-async function pollUpdates(bot, token, logger) {
+async function pollUpdates(bot, token, logger, shouldStop) {
   let offset = 0;
   for (;;) {
+    if (shouldStop && shouldStop()) return;
     try {
       const query = offset ? `?timeout=25&offset=${offset}` : '?timeout=25';
       const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates${query}`);
@@ -36,6 +37,7 @@ async function pollUpdates(bot, token, logger) {
         continue;
       }
       for (const update of data.result || []) {
+        if (shouldStop && shouldStop()) return;
         offset = update.update_id + 1;
         try {
           await bot.handleUpdate(update);
@@ -51,6 +53,7 @@ async function pollUpdates(bot, token, logger) {
 }
 
 async function main() {
+  let shuttingDown = false;
   const errors = validateConfig(config);
   if (errors.length) {
     logger.error('إعدادات غير صالحة - لا يمكن التشغيل');
@@ -88,7 +91,7 @@ async function main() {
     const me = await bot.telegram.getMe();
     bot.botInfo = me;
     launched = true;
-    pollUpdates(bot, config.botToken, logger).catch((err) => {
+    pollUpdates(bot, config.botToken, logger, () => shuttingDown).catch((err) => {
       logger.error('توقفت حلقة استقبال التحديثات', { error: String(err && err.message) });
     });
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -115,13 +118,14 @@ async function main() {
   if (pruneTimer.unref) pruneTimer.unref();
 
   // 7) إيقاف منظم
-  let shuttingDown = false;
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info('إيقاف المنصة', { signal });
     try { bot.stop(signal); } catch (_) { /* تجاهل */ }
     try { await pm.shutdown(); } catch (_) { /* تجاهل */ }
+    // مهلة قصيرة حتى ينتهي أي تحديث قيد المعالجة قبل إغلاق قاعدة البيانات
+    await new Promise((resolve) => setTimeout(resolve, 400));
     try { db.close(); } catch (_) { /* تجاهل */ }
     setTimeout(() => process.exit(0), 500);
   };
