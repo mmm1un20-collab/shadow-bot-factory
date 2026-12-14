@@ -87,7 +87,7 @@ async function askName(ctx, deps, templateId, extra = {}) {
       '📝 <b>اسم البوت</b>',
       '',
       'أرسل اسماً واضحاً لبوتك (من 2 إلى 40 حرفاً).',
-      'مثال: بوت خدمة العملاء',
+      `مثال: ${escapeHtml(extra.buttonLabel || 'بوت خدمة العملاء')}`,
       '',
       'أرسل /cancel للإلغاء.',
     ].join('\n'),
@@ -219,6 +219,13 @@ async function renderConfirm(ctx, deps) {
   const session = ctx.session;
   const data = session.data || {};
   const template = deps.services.templates.getById(deps.db, data.templateId);
+  // اسم الزر يُقرأ من قاعدة البيانات دائماً (لا نعتمد على بيانات الجلسة وحدها)
+  if (data.buttonId) {
+    try {
+      const row = require('../services/buttonService').getById(deps.db, data.buttonId);
+      if (row && row.label) data.buttonLabel = row.label;
+    } catch (_) { /* تجاهل */ }
+  }
   session.step = 'create:confirm';
   deps.session.set(ctx.chat.id, session);
 

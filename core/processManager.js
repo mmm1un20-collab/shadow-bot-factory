@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const RESERVED_ENV = new Set(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ']);
 
 /** تثبيت اعتماديات قالب Python داخل مجلد النسخة (بدون صلاحيات نظام) */
-function defaultPythonInstall({ reqFile, depsDir, dataDir, pythonBinary }) {
+function defaultPythonInstall({ reqFile, depsDir, dataDir, pythonBinary, pipPath = '' }) {
   const { execFile } = require('child_process');
   return new Promise((resolve) => {
     execFile(
@@ -26,7 +26,7 @@ function defaultPythonInstall({ reqFile, depsDir, dataDir, pythonBinary }) {
       {
         timeout: 300000,
         maxBuffer: 2 * 1024 * 1024,
-        env: { PATH: process.env.PATH || '', HOME: dataDir, PYTHONPATH: depsDir, PYTHONUNBUFFERED: '1' },
+        env: { PATH: process.env.PATH || '', HOME: dataDir, PYTHONPATH: [depsDir, pipPath].filter(Boolean).join(path.delimiter), PYTHONUNBUFFERED: '1' },
       },
       (error, stdout, stderr) => {
         if (error) {
@@ -75,6 +75,7 @@ class ProcessManager {
       reqFile,
       depsDir,
       dataDir,
+      pipPath: this.config.pythonPipPath || '',
       pythonBinary: this.config.pythonBinary || 'python3',
     });
     if (result && result.ok) {
@@ -177,9 +178,16 @@ class ProcessManager {
       SHADOW_LOG_LEVEL: this.config.logLevel,
     };
 
+    // php قد يأتي من صورة الاستضافة أو من نسخة ثابتة جهّزتها المنصة
+    if (this.config.phpBinary) env.PHP_BINARY = this.config.phpBinary;
+
     const effectiveRuntime = runtime || template.runtime;
     if (effectiveRuntime === 'python') {
-      env.PYTHONPATH = [path.join(dataDir, '.deps'), path.join(this.config.root, 'templates', template.id)].join(path.delimiter);
+      env.PYTHONPATH = [
+        path.join(dataDir, '.deps'),
+        path.join(this.config.root, 'templates', template.id),
+        this.config.pythonPipPath || null,
+      ].filter(Boolean).join(path.delimiter);
       env.PYTHONUNBUFFERED = '1';
     }
 

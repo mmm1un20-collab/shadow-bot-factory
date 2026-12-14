@@ -12,6 +12,7 @@ const { applyMigrations } = require('./database/migrations');
 const templateService = require('./services/templateService');
 const { ProcessManager } = require('./core/processManager');
 const { createMainBot } = require('./core/bot');
+const { bootstrapRuntimes } = require('./core/runtimeBootstrap');
 const { SessionStore } = require('./core/session');
 
 const logger = createLogger({ scope: 'main', level: config.logLevel, logDir: config.logDir });
@@ -104,6 +105,11 @@ async function main() {
   }
 
   logger.info('SHADOW BOT FACTORY يعمل الآن', { adminId: config.adminId });
+
+  // 4.1) تجهيز أدوات الاستضافة (php و pip) في الخلفية دون تعطيل التشغيل
+  bootstrapRuntimes({ config, logger }).then((r) => {
+    logger.info('نتيجة تجهيز أدوات الاستضافة', { php: Boolean(r.php), pip: r.pip !== null });
+  }).catch((err) => logger.warn('فشل تجهيز أدوات الاستضافة', { error: String(err && err.message) }));
 
   // 5) بدء البوتات التي كانت تعمل
   pm.autostart().then((results) => {

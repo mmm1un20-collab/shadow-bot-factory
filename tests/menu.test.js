@@ -74,7 +74,7 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
 
   const errors = [];
   const logger = { ...silentLogger, error: (msg, meta) => errors.push({ msg, meta }) };
-  const { bot } = createMainBot({ db, config, logger, pm: stubPm() });
+  const { bot, deps } = createMainBot({ db, config, logger, pm: stubPm() });
   bot.botInfo = { id: 9164388517, is_bot: true, first_name: 'مصنع', username: 'Sh_v_ff44bot' };
 
   const FROM = { id: 123456789, is_bot: false, first_name: 'محمود', language_code: 'ar' };
@@ -117,6 +117,20 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
     },
   });
   assert.match(pressed.text, /اسم البوت/, 'الضغط على زر منشور يطلب اسم البوت');
+  assert.match(pressed.text, /زر اختبار/, 'نص المثال يعرض اسم الزر الذي كتبه الأدمن');
+
+  // شاشة المراجعة: الاسم يُقرأ من قاعدة البيانات حتى لو فقدت الجلسة buttonLabel
+  let confirmText = '';
+  const fakeCtx = {
+    chat: { id: 123456789 },
+    state: { isAdmin: true },
+    session: { step: 'create:confirm', data: { templateId: 'factory-button', buttonId: published.id, name: 'بوت تجربة' } },
+    reply: async (text) => { confirmText = text; return { message_id: 1 }; },
+    editMessageText: async (text) => { confirmText = text; return { message_id: 1 }; },
+    answerCbQuery: async () => true,
+  };
+  await require('../handlers/create').renderConfirm(fakeCtx, deps);
+  assert.match(confirmText, /زر اختبار/, 'شاشة المراجعة تعرض اسم الزر المحفوظ');
 
   for (const data of ['menu:create', 'menu:mybots', 'menu:hosting', 'menu:templates', 'menu:help', 'menu:account', 'menu:settings', 'nav:menu', 'adm:home']) {
     await press(`press ${data}`, {
