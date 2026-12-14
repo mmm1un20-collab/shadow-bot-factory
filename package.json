@@ -5,7 +5,7 @@
   "description": "SHADOW BOT FACTORY - منصة مركزية لإنشاء وإدارة واستضافة بوتات تيليجرام",
   "main": "index.js",
   "engines": {
-    "node": ">=22.5.0 <23"
+    "node": ">=22.5.0"
   },
   "scripts": {
     "start": "node index.js",
@@ -17,9 +17,6 @@
   "dependencies": {
     "dotenv": "^16.4.5",
     "telegraf": "^4.16.3"
-  },
-  "optionalDependencies": {
-    "better-sqlite3": "^11.10.0"
   },
   "license": "UNLICENSED"
 }
