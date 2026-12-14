@@ -16,8 +16,31 @@ const crypto = require('crypto');
 
 const RESERVED_ENV = new Set(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ']);
 
+/** تثبيت اعتماديات قالب Python داخل مجلد النسخة (بدون صلاحيات نظام) */
+function defaultPythonInstall({ reqFile, depsDir, dataDir, pythonBinary }) {
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    execFile(
+      pythonBinary,
+      ['-m', 'pip', 'install', '-r', reqFile, '--target', depsDir, '--no-input', '--disable-pip-version-check'],
+      {
+        timeout: 300000,
+        maxBuffer: 2 * 1024 * 1024,
+        env: { PATH: process.env.PATH || '', HOME: dataDir, PYTHONPATH: depsDir, PYTHONUNBUFFERED: '1' },
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          resolve({ ok: false, message: String(stderr || error.message).slice(-500) });
+          return;
+        }
+        resolve({ ok: true, output: String(stdout).slice(-500) });
+      }
+    );
+  });
+}
+
 class ProcessManager {
-  constructor({ db, config, logger }) {
+  constructor({ db, config, logger, pythonInstaller = null }) {
     this.db = db;
     this.config = config;
     this.logger = logger.child('process-manager');
@@ -30,6 +53,34 @@ class ProcessManager {
     this.logBuffers = new Map();
     this.flushTimer = null;
     this.restartHistory = new Map();
+    // قابل للاستبدال في الاختبارات: تثبيت اعتماديات قوالب Python
+    this.pythonInstaller = pythonInstaller;
+  }
+
+  /**
+   * يثبّت اعتماديات قالب Python مرة واحدة داخل مجلد بيانات النسخة (.deps).
+   * لا يُثبَّت شيء داخل مجلد المشروع، ولا تُكتب أي حزمة في نظام المنصة.
+   */
+  async ensurePythonDeps(template, dataDir) {
+    const templateDir = path.join(this.config.root, 'templates', template.id);
+    const reqFile = path.join(templateDir, 'requirements.txt');
+    const depsDir = path.join(dataDir, '.deps');
+    const marker = path.join(depsDir, '.installed');
+    if (!fs.existsSync(reqFile)) return { ok: true, skipped: true };
+    if (fs.existsSync(marker)) return { ok: true, cached: true };
+
+    fs.mkdirSync(depsDir, { recursive: true });
+    const installer = this.pythonInstaller || defaultPythonInstall;
+    const result = await installer({
+      reqFile,
+      depsDir,
+      dataDir,
+      pythonBinary: this.config.pythonBinary || 'python3',
+    });
+    if (result && result.ok) {
+      try { fs.writeFileSync(marker, new Date().toISOString()); } catch (_) { /* تجاهل */ }
+    }
+    return result || { ok: false, message: 'فشل غير معروف في التثبيت' };
   }
 
   /** تهيئة: كشف بنية الاستضافة وإنشاء المشغّل وسجل الخادم */
@@ -125,6 +176,11 @@ class ProcessManager {
       SHADOW_RATE_PER_MINUTE: String(this.config.rateLimitPerMinute || 30),
       SHADOW_LOG_LEVEL: this.config.logLevel,
     };
+
+    if (template.runtime === 'python') {
+      env.PYTHONPATH = [path.join(dataDir, '.deps'), path.join(this.config.root, 'templates', template.id)].join(path.delimiter);
+      env.PYTHONUNBUFFERED = '1';
+    }
 
     // أسرار هذا البوت فقط، بعد فكّها في المحرك
     const secrets = this.db.prepare('SELECT name, value_encrypted FROM bot_secrets WHERE bot_id = ?').all(bot.id);
@@ -238,6 +294,20 @@ class ProcessManager {
 
       if (!fs.existsSync(entryPath)) {
         throw new AppError('INTERNAL', `ملف تشغيل القالب غير موجود: ${template.entry}`);
+      }
+
+      if (template.runtime === 'python') {
+        const deps = await this.ensurePythonDeps(template, dataDir);
+        if (!deps.ok) {
+          const reason = `تعذر تثبيت مكتبات القالب: ${String(deps.message || '').slice(0, 200)}`;
+          this.db.prepare("UPDATE bot_instances SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?")
+            .run(reason.slice(0, 500), new Date().toISOString(), instance.id);
+          logService.append(this.db, instance.id, 'error', reason);
+          throw new AppError('INTERNAL', reason);
+        }
+        if (!deps.skipped && !deps.cached) {
+          logService.append(this.db, instance.id, 'system', 'تم تثبيت مكتبات قالب Python داخل مجلد النسخة');
+        }
       }
 
       this.db.prepare("UPDATE bot_instances SET status = 'starting', last_error = NULL, updated_at = ? WHERE id = ?")

@@ -22,6 +22,16 @@ test('كل القوالب التسعة موجودة وتُكتشف', () => {
 
 test('كل قالب يطابق العقد ويحمّل بدون أخطاء', () => {
   for (const id of EXPECTED) {
+    const meta = JSON.parse(fs.readFileSync(path.join(TEMPLATES_DIR, id, 'template.json'), 'utf8'));
+    if (meta.runtime === 'python') {
+      // قوالب Python ملفات تشغيل مستقلة (وليست موديولات Node)
+      const entry = path.join(TEMPLATES_DIR, id, meta.entry || 'main.py');
+      assert.ok(fs.existsSync(entry), `${id}: ملف الدخول موجود`);
+      const source = fs.readFileSync(entry, 'utf8');
+      assert.ok(source.includes("if __name__ == '__main__'"), `${id}: نقطة دخول Python`);
+      assert.ok(!/[0-9]{8,10}:[A-Za-z0-9_-]{35}/.test(source), `${id}: لا توكن مكتوب داخل الملف`);
+      continue;
+    }
     const template = require(path.join(TEMPLATES_DIR, id, 'index.js'));
     assert.equal(template.id, id, `${id}: المعرّف يطابق المجلد`);
     assert.equal(typeof template.name, 'string');
@@ -38,7 +48,8 @@ test('كل قالب له توثيق واختبار', () => {
   for (const id of EXPECTED) {
     const dir = path.join(TEMPLATES_DIR, id);
     assert.ok(fs.existsSync(path.join(dir, 'README.md')), `${id}: README.md`);
-    assert.ok(fs.existsSync(path.join(dir, 'test.js')), `${id}: test.js`);
+    const hasOwnTest = fs.existsSync(path.join(dir, 'test.js')) || fs.existsSync(path.join(__dirname, `${id}.test.js`));
+    assert.ok(hasOwnTest, `${id}: اختبار موجود`);
     assert.ok(fs.existsSync(path.join(dir, 'template.json')), `${id}: template.json`);
   }
 });
@@ -68,5 +79,5 @@ test('مجرد وجود الملفات لا يُعتبر نجاحاً: تحمي�
   const broken = require('../services/templateService');
   const result = broken.readTemplateMeta(path.join(TEMPLATES_DIR, 'python-hosting'));
   assert.equal(result.ok, true);
-  assert.equal(result.meta.runtime, 'node');
+  assert.equal(result.meta.runtime, 'python');
 });

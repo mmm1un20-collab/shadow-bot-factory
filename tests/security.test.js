@@ -134,7 +134,7 @@ test('إدارة المنصة تستطيع إيقاف الكود المرفوع 
   const ctx = createTestContext({ config: { uploadedCodeEnabled: false } });
   t.after(() => ctx.__cleanup());
   const bot = createFakeBot();
-  require('../templates/python-hosting').register(bot, ctx);
+  require('../templates/node-hosting').register(bot, ctx);
   const tgCtx = createFakeCtx({ from: { id: 100000001 } });
   tgCtx.message.document = { file_id: 'x', file_name: 'bot.py', file_size: 10 };
   await bot.__ons.get('document')[0](tgCtx);

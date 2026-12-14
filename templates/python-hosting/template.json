@@ -1,18 +1,24 @@
 {
   "id": "python-hosting",
-  "name": "استضافة Python",
-  "description": "بوت يستضيف مشاريع Python: استقبال ملف أو ZIP، تثبيت requirements.txt، تشغيل وإدارة المشروع مع سجلات.",
-  "version": "1.0.0",
-  "runtime": "node",
-  "entry": "index.js",
+  "name": "استضافة Python (لوحة محمود)",
+  "description": "لوحة استضافة بوتات Python الكاملة: رفع ملف .py أو ZIP، تثبيت المكتبات، تشغيل وإيقاف وإعادة تشغيل، سجلات، حذف، إدارة المستخدمين والاشتراكات والنقاط.",
+  "version": "2.0.0",
+  "runtime": "python",
+  "entry": "hostbot.py",
   "needsToken": true,
   "features": [
-    "استقبال ملف .py أو أرشيف .zip",
-    "تثبيت requirements.txt تلقائياً مرة واحدة",
-    "تشغيل كل مشروع كعملية فرعية منفصلة",
-    "سجلات مباشرة وإيقاف وإعادة تشغيل وحذف",
-    "مجلد منفصل لكل مستخدم وعزل بين المشاريع",
-    "حد أقصى 3 مشاريع لكل مستخدم"
+    "رفع ملف Python أو أرشيف ZIP من الجهاز",
+    "تثبيت المكتبات تلقائياً قبل التشغيل",
+    "تشغيل وإيقاف وإعادة تشغيل كل بوت مع سجلات",
+    "حذف السكربتات وإدارة ما هو مستضاف",
+    "لوحة أدمن كاملة: المستخدمون، الاشتراكات، النقاط، الحظر، البث",
+    "فحص الملفات والموافقة عليها قبل التشغيل",
+    "سرعة البوت والإحصائيات وقناة التحديثات"
   ],
-  "commands": ["/start", "/projects", "/help", "/cancel"]
+  "commands": [
+    "/start", "/uploadfile", "/checkfiles", "/pendingfiles", "/adminpanel",
+    "/subscriptions", "/broadcast", "/lockbot", "/runningallcode", "/botspeed",
+    "/statistics", "/updateschannel", "/contactowner", "/help"
+  ],
+  "requires": ["pyTelegramBotAPI", "psutil", "requests", "Flask"]
 }

@@ -10,3 +10,5 @@ backups
 *.db-shm
 .git
 tests
+__pycache__
+*.pyc
