@@ -15,6 +15,7 @@ const { applyMigrations } = require('../database/migrations');
 const templateService = require('../services/templateService');
 const { createMainBot } = require('../core/bot');
 const keyboards = require('../utils/keyboards');
+const buttonService = require('../services/buttonService');
 
 const Telegram = require('../node_modules/telegraf/lib/core/network/client').default;
 
@@ -101,6 +102,22 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
   });
   assert.match(started.text, /SHADOW BOT FACTORY/);
   assert.ok(started.buttons >= 7, `القائمة الرئيسية يجب أن تعرض أزرارها (${started.buttons})`);
+
+  // زر جاهز منشور: الضغط عليه يجب أن يبدأ مسار إنشاء نسخة (كان يسقط: create.askName غير مُصدَّر)
+  const btnDir = path.join(dir, 'buttons', 'test');
+  fs.mkdirSync(btnDir, { recursive: true });
+  fs.writeFileSync(path.join(btnDir, 'smoke.js'), "console.log('x')");
+  const published = buttonService.create(db, { label: 'زر اختبار', runtime: 'node', dir: btnDir, entryFile: 'smoke.js', createdBy: 123456789 });
+  const pressed = await press(`btn:pick:${published.id}`, {
+    callback_query: {
+      id: String(updateId),
+      from: FROM,
+      chat_instance: 'ci',
+      data: `btn:pick:${published.id}`,
+      message: { message_id: 42, from: { id: 9164388517, is_bot: true, first_name: 'مصنع', username: 'Sh_v_ff44bot' }, chat: CHAT, date: now(), text: 'x' },
+    },
+  });
+  assert.match(pressed.text, /اسم البوت/, 'الضغط على زر منشور يطلب اسم البوت');
 
   for (const data of ['menu:create', 'menu:mybots', 'menu:hosting', 'menu:templates', 'menu:help', 'menu:account', 'menu:settings', 'nav:menu', 'adm:home']) {
     await press(`press ${data}`, {

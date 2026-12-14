@@ -402,3 +402,4 @@ module.exports = register;
 module.exports.renderTemplatePicker = renderTemplatePicker;
 module.exports.renderTemplateDetails = renderTemplateDetails;
 module.exports.ensureCanCreate = ensureCanCreate;
+module.exports.askName = askName;
