@@ -23,7 +23,8 @@ function requiresAiKey(templateId) {
 }
 
 async function renderTemplatePicker(ctx, deps) {
-  const templates = deps.services.templates.listEnabled(deps.db);
+  // قالب "بوت جاهز" داخلي: يُستخدم فقط عبر زر منشور، ولا يظهر كقالب للمستخدم
+  const templates = deps.services.templates.listEnabled(deps.db).filter((t) => t.id !== 'factory-button');
   if (!templates.length) {
     await show(ctx, '⚠️ لا توجد قوالب متاحة حالياً. تواصل مع الأدمن.', [backRow('menu')]);
     return;
@@ -40,6 +41,7 @@ async function renderTemplatePicker(ctx, deps) {
 async function renderTemplateDetails(ctx, deps, templateId) {
   const template = deps.services.templates.getById(deps.db, templateId);
   if (!template) throw appError('NOT_FOUND', 'القالب غير موجود.');
+  if (template.id === 'factory-button') throw appError('NOT_FOUND', 'هذا القالب غير متاح.');
   const features = templateExtraFields(template);
   const lines = [
     `🧩 <b>${escapeHtml(template.name)}</b>`,
@@ -259,6 +261,9 @@ async function doCreate(ctx, deps) {
   const user = ctx.state.user;
   const template = deps.services.templates.getById(deps.db, data.templateId);
   if (!template) throw appError('NOT_FOUND', 'القالب غير موجود.');
+  if (template.id === 'factory-button' && !data.buttonId) {
+    throw appError('VALIDATION', 'ابدأ من زر في «🧩 بوتات جاهزة» حتى يُنشأ بوت بنفس اسم الزر.');
+  }
 
   ensureCanCreate(ctx, deps);
 
@@ -370,6 +375,10 @@ function register({ bot, router, deps }) {
     const templateId = args[0];
     const template = deps.services.templates.getById(deps.db, templateId);
     if (!template || !template.enabled) throw appError('NOT_FOUND', 'القالب غير متاح.');
+    if (templateId === 'factory-button') {
+      await alert(ctx, 'هذا بوت جاهز: ابدأه من «🧩 بوتات جاهزة» حتى يصل اسمه الصحيح.');
+      return;
+    }
     try {
       ensureCanCreate(ctx, deps);
     } catch (err) {

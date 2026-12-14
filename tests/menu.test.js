@@ -107,6 +107,15 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
   fs.mkdirSync(btnDir, { recursive: true });
   fs.writeFileSync(path.join(btnDir, 'smoke.js'), "console.log('x')");
   const published = buttonService.create(db, { label: 'زر اختبار', runtime: 'node', dir: btnDir, entryFile: 'smoke.js', createdBy: 123456789 });
+  // القالب الداخلي لا يظهر في قائمة القوالب
+  const tplScreen = await press('menu:templates', {
+    callback_query: {
+      id: String(updateId), from: FROM, chat_instance: 'ci', data: 'menu:templates',
+      message: { message_id: 42, from: { id: 9164388517, is_bot: true, first_name: 'مصنع', username: 'Sh_v_ff44bot' }, chat: CHAT, date: now(), text: 'x' },
+    },
+  });
+  assert.doesNotMatch(tplScreen.text, /زر من الأدمن/, 'قالب البوت الجاهز لا يظهر كقالب للمستخدم');
+
   const pressed = await press(`btn:pick:${published.id}`, {
     callback_query: {
       id: String(updateId),
