@@ -1139,7 +1139,7 @@ def create_main_menu_inline(user_id):
         types.InlineKeyboardButton('📂 فحص الملفات', callback_data='check_files'),
         types.InlineKeyboardButton('⚡ سرعة البوت', callback_data='speed'),
         types.InlineKeyboardButton('📞 التواصل مع المالك', url=f'https://t.me/{YOUR_USERNAME.replace("@RLH55", "")}'),
-        types.InlineKeyboardButton('🧩 بوتات جاهزة', callback_data='fb_list')
+        types.InlineKeyboardButton('📥 رفع كود', callback_data='code_upload')
     ]
 
     if user_id in admin_ids:
@@ -1161,6 +1161,8 @@ def create_main_menu_inline(user_id):
         markup.add(admin_buttons[4], admin_buttons[6]) # Admin Panel, Pending Files
         markup.add(buttons[4])
         markup.add(buttons[5])
+        for _fb in list_factory_buttons():
+            markup.add(types.InlineKeyboardButton(f'🧩 {_fb[1]}', callback_data=f'fb_pick_{_fb[0]}'))
     else:
         markup.add(buttons[0])
         markup.add(buttons[1], buttons[2])
@@ -1168,6 +1170,8 @@ def create_main_menu_inline(user_id):
         markup.add(types.InlineKeyboardButton('📊 الإحصائيات', callback_data='stats'))
         markup.add(buttons[4])
         markup.add(buttons[5])
+        for _fb in list_factory_buttons():
+            markup.add(types.InlineKeyboardButton(f'🧩 {_fb[1]}', callback_data=f'fb_pick_{_fb[0]}'))
     return markup
 
 def create_reply_keyboard_main_menu(user_id):
@@ -2057,7 +2061,7 @@ def handle_callbacks(call):
         elif data.startswith('reject_file_'): admin_required_callback(call, reject_file_callback) # New
         elif data.startswith('view_pending_file_'): admin_required_callback(call, view_pending_file_callback) # New
         elif data.startswith('view_pending_log_'): admin_required_callback(call, view_pending_log_callback) # New
-        elif data == 'fb_list': fb_list_callback(call)
+        elif data == 'code_upload': code_upload_init(call)
         elif data == 'fb_manage': admin_required_callback(call, fb_manage_callback)
         elif data == 'fb_add': admin_required_callback(call, fb_add_init_callback)
         elif data.startswith('fb_pick_'): fb_pick_callback(call)
@@ -3343,22 +3347,6 @@ def _factory_button_line(row):
     bid, label, entry, ftype, _created_by, _created = row
     return f"`{bid}` — {label} ({ftype}: `{entry}`)"
 
-def fb_list_callback(call):
-    buttons = list_factory_buttons()
-    if not buttons:
-        bot.answer_callback_query(call.id, "لا توجد أزرار منشورة بعد.", show_alert=True)
-        return
-    markup = types.InlineKeyboardMarkup(row_width=1)
-    for row in buttons:
-        markup.add(types.InlineKeyboardButton(f"▶️ {row[1]}", callback_data=f'fb_pick_{row[0]}'))
-    markup.add(types.InlineKeyboardButton('🔙 العودة إلى الرئيسي', callback_data='back_to_main'))
-    text = "🧩 *بوتات جاهزة*\n\nاختر الزر، وبعدها ابعت التوكن الخاص ببوتك (من @BotFather). البوت هيشتغل على حسابك انت."
-    try:
-        bot.edit_message_text(text, call.message.chat.id, call.message.message_id, reply_markup=markup, parse_mode='Markdown')
-    except telebot.apihelper.ApiTelegramException as e:
-        if "message is not modified" not in str(e): raise
-    bot.answer_callback_query(call.id)
-
 def fb_manage_callback(call):
     _render_fb_manage(call)
     bot.answer_callback_query(call.id)
@@ -3418,7 +3406,7 @@ def handle_factory_button_file(message):
         return
     finally:
         PENDING_INPUT.pop(user_id, None)
-    bot.reply_to(message, f"✅ تم نشر الزر «{label}» (`{file_name}`). المستخدمون هيشوفوه في «🧩 بوتات جاهزة».", parse_mode='Markdown')
+    bot.reply_to(message, f"✅ تم نشر الزر «{label}» (`{file_name}`). المستخدمون هيشوفوه في القائمة الرئيسية جنب «📥 رفع كود».", parse_mode='Markdown')
 
 def fb_pick_callback(call):
     try:
@@ -3451,7 +3439,7 @@ def handle_factory_token_text(message):
     button_id = pending.get('button_id')
     row = get_factory_button(button_id) if button_id else None
     if not row:
-        bot.reply_to(message, "⚠️ الزر غير موجود. ابدأ من «🧩 بوتات جاهزة».")
+        bot.reply_to(message, "⚠️ الزر غير موجود. ابدأ من القائمة الرئيسية.")
         return
     token = (message.text or '').strip()
     if not TOKEN_RE.search(token):
@@ -3483,6 +3471,101 @@ def handle_factory_token_text(message):
                  parse_mode='Markdown', reply_markup=create_control_buttons(user_id, new_name, False))
 
 
+# --- رفع كود: المستخدم يلصق الكود بدل رفع ملف ---
+CODE_MAX_BYTES = 200 * 1024
+CODE_FILE_NAMES = {'python': 'code.py', 'node': 'code.js', 'php': 'code.php'}
+
+
+def detect_code_runtime(code):
+    """يحدد نوع الكود من محتواه، أو None لو مش كود بوت معروف"""
+    text = str(code or '')
+    if re.search(r'<\?php', text, re.I):
+        return 'php'
+    if re.search(r'(^|\n)\s*(import|from)\s+(telebot|telegram|aiogram|pyrogram|discord)\b', text):
+        return 'python'
+    if 'telebot.TeleBot(' in text or 'aiogram.Bot(' in text:
+        return 'python'
+    if re.search(r"""require\(\s*['"](telegraf|node-telegram-bot-api|grammy)['"]""", text):
+        return 'node'
+    if re.search(r"""from\s+['"](telegraf|grammy)['"]""", text):
+        return 'node'
+    if re.search(r'\bnew\s+Telegraf\s*\(', text):
+        return 'node'
+    return None
+
+
+def code_upload_init(call):
+    PENDING_INPUT[call.from_user.id] = {'kind': 'code'}
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id,
+                     "📥 *رفع كود*\n\nالصق كود البوت هنا في رسالة واحدة (Python أو Node.js أو PHP).\n"
+                     "• لو الكود فيه توكن البوت، هنشغّله على طول.\n"
+                     "• لو مفيش توكن، هنطلبه منك بعدها.\n"
+                     f"• أقصى حجم: {CODE_MAX_BYTES // 1024} كيلوبايت.",
+                     parse_mode='Markdown')
+
+
+def install_pasted_code(user_id, code, runtime, token):
+    """يحفظ الكود في مجلد المستخدم ويسجله كملف معتمد جاهز للتشغيل"""
+    user_folder = get_user_folder(user_id)
+    base = CODE_FILE_NAMES[runtime]
+    file_name = safe_filename(f"pasted_{int(time.time())}_{base}")
+    path = os.path.join(user_folder, file_name)
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(code)
+    save_user_file(user_id, file_name, runtime, FILE_STATUS_APPROVED)
+    if token:
+        set_factory_token(user_folder, file_name, token)
+    return file_name
+
+
+def handle_pasted_code(message):
+    user_id = message.from_user.id
+    code = message.text or ''
+    if len(code.encode('utf-8')) > CODE_MAX_BYTES:
+        bot.reply_to(message, f"⚠️ الكود أكبر من {CODE_MAX_BYTES // 1024} كيلوبايت. ارفعه كملف من «📤 رفع ملف».")
+        return
+    runtime = detect_code_runtime(code)
+    if not runtime or len(code.strip()) < 20:
+        bot.reply_to(message,
+                     "⚠️ مش قادر أتعرف على نوع الكود.\n\n"
+                     "المدعوم: بوت Python (telebot/aiogram)، بوت Node.js (telegraf/node-telegram-bot-api)، "
+                     "بوت PHP (يبدأ بـ <?php).\nالصق الكود كامل في رسالة واحدة.")
+        return
+    match = TOKEN_RE.search(code)
+    if match:
+        PENDING_INPUT.pop(user_id, None)
+        file_name = install_pasted_code(user_id, code, runtime, match.group(0))
+        bot.reply_to(message,
+                     f"✅ لقيت توكن جوه الكود وشغّلته باسم `{file_name}`.\nتقدر تشغله من هنا:",
+                     parse_mode='Markdown', reply_markup=create_control_buttons(user_id, file_name, False))
+        return
+    PENDING_INPUT[user_id] = {'kind': 'code_token', 'code': code, 'runtime': runtime}
+    bot.reply_to(message,
+                 "✅ تم استلام الكود.\nملقيتش توكن جواه، فابعت التوكن الخاص ببوتك دلوقتي.\n"
+                 "الشكل: `123456789:AA...`", parse_mode='Markdown')
+
+
+def handle_pasted_code_token(message):
+    user_id = message.from_user.id
+    pending = PENDING_INPUT.pop(user_id, None) or {}
+    code = pending.get('code')
+    runtime = pending.get('runtime')
+    if not code or not runtime:
+        bot.reply_to(message, "⚠️ انتهت الخطوة. ابدأ من «📥 رفع كود».")
+        return
+    token = (message.text or '').strip()
+    if not TOKEN_RE.search(token):
+        PENDING_INPUT[user_id] = pending
+        bot.reply_to(message, "⚠️ صيغة التوكن غير صحيحة. الشكل المطلوب: `123456789:AA...`", parse_mode='Markdown')
+        return
+    file_name = install_pasted_code(user_id, code, runtime, token)
+    bot.reply_to(message,
+                 f"✅ تم حفظ كودك باسم `{file_name}` وتوكنك محفوظ في مجلدك.\nتقدر تشغله من هنا:",
+                 parse_mode='Markdown', reply_markup=create_control_buttons(user_id, file_name, False))
+
+
+
 @bot.message_handler(func=lambda message: message.from_user.id in PENDING_INPUT and bool(message.text))
 def handle_factory_pending_text(message):
     pending = PENDING_INPUT.get(message.from_user.id) or {}
@@ -3498,6 +3581,10 @@ def handle_factory_pending_text(message):
                          parse_mode='Markdown')
         elif kind == 'fb_token':
             handle_factory_token_text(message)
+        elif kind == 'code':
+            handle_pasted_code(message)
+        elif kind == 'code_token':
+            handle_pasted_code_token(message)
         else:
             PENDING_INPUT.pop(message.from_user.id, None)
     except Exception as e:

@@ -34,7 +34,7 @@ function grid(items, perRow = 2) {
 
 const MAIN_MENU = [
   [btn('🤖 إنشاء بوت', 'menu:create'), btn('📦 بوتاتي', 'menu:mybots')],
-  [btn('🧩 بوتات جاهزة', 'menu:buttons')],
+  [btn('📥 رفع كود', 'menu:uploadcode')],
   [btn('🖥 الاستضافة', 'menu:hosting'), btn('🧩 قوالب البوتات', 'menu:templates')],
   [btn('❓ المساعدة', 'menu:help'), btn('👤 حسابي', 'menu:account')],
   [btn('⚙️ الإعدادات', 'menu:settings')],

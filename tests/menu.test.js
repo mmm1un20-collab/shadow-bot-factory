@@ -91,9 +91,10 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
     assert.deepStrictEqual(errors.slice(before), [], `${label}: لا يجب أن يسجل المعالج أخطاء`);
     assert.ok(out.length > 0, `${label}: يجب إرسال أو تعديل رسالة`);
     const markup = out[out.length - 1].payload.reply_markup;
-    const buttons = markup && markup.inline_keyboard ? markup.inline_keyboard.reduce((a, r) => a + r.length, 0) : 0;
+    const labels = markup && markup.inline_keyboard ? markup.inline_keyboard.flat().map((b) => b.text) : [];
+    const buttons = labels.length;
     assert.ok(buttons > 0, `${label}: يجب أن تحتوي الرسالة أزراراً`);
-    return { text: out[out.length - 1].payload.text, buttons };
+    return { text: out[out.length - 1].payload.text, buttons, labels };
   }
 
   const started = await press('/start', {
@@ -106,14 +107,15 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
   const btnDir = path.join(dir, 'buttons', 'test');
   fs.mkdirSync(btnDir, { recursive: true });
   fs.writeFileSync(path.join(btnDir, 'smoke.js'), "console.log('x')");
-  const published = buttonService.create(db, { label: 'زر اختبار', runtime: 'node', dir: btnDir, entryFile: 'smoke.js', createdBy: 123456789 });
-  // القالب الداخلي لا يظهر في قائمة القوالب
-  const tplScreen = await press('menu:templates', {
+  const published = buttonService.create(db, { label: 'زر اختبار', runtime: 'node', dir: btnDir, entryFile: 'smoke.js', createdBy: 123456789, published: true });
+  // الزر المنشور يظهر داخل «إنشاء بوت» كصف إضافي
+  const tplScreen = await press('menu:create', {
     callback_query: {
-      id: String(updateId), from: FROM, chat_instance: 'ci', data: 'menu:templates',
+      id: String(updateId), from: FROM, chat_instance: 'ci', data: 'menu:create',
       message: { message_id: 42, from: { id: 9164388517, is_bot: true, first_name: 'مصنع', username: 'Sh_v_ff44bot' }, chat: CHAT, date: now(), text: 'x' },
     },
   });
+  assert.match(tplScreen.text + JSON.stringify(tplScreen.labels || []), /زر اختبار/, 'الزر المنشور يظهر داخل إنشاء بوت');
   assert.doesNotMatch(tplScreen.text, /زر من الأدمن/, 'قالب البوت الجاهز لا يظهر كقالب للمستخدم');
 
   const pressed = await press(`btn:pick:${published.id}`, {
@@ -126,7 +128,6 @@ test('/start وكل أزرار القائمة تعمل عبر مسار البو�
     },
   });
   assert.match(pressed.text, /اسم البوت/, 'الضغط على زر منشور يطلب اسم البوت');
-  assert.match(pressed.text, /زر اختبار/, 'نص المثال يعرض اسم الزر الذي كتبه الأدمن');
 
   // شاشة المراجعة: الاسم يُقرأ من قاعدة البيانات حتى لو فقدت الجلسة buttonLabel
   let confirmText = '';

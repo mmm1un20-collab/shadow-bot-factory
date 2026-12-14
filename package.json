@@ -5,18 +5,22 @@
   "description": "SHADOW BOT FACTORY - منصة مركزية لإنشاء وإدارة واستضافة بوتات تيليجرام",
   "main": "index.js",
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=20.0.0"
   },
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
     "test": "node --test \"tests/**/*.test.js\" \"templates/*/test.js\" \"templates/_lib/*.test.js\"",
     "test:core": "node --test \"tests/**/*.test.js\"",
-    "test:templates": "node --test \"templates/*/test.js\" \"templates/_lib/*.test.js\""
+    "test:templates": "node --test \"templates/*/test.js\" \"templates/_lib/*.test.js\"",
+    "test:panel": "python3 tests/panel_e2e.py"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
     "telegraf": "^4.16.3"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^11.10.0"
   },
   "license": "UNLICENSED"
 }

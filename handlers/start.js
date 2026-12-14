@@ -46,7 +46,6 @@ function register({ bot, router, deps }) {
 
   router.on('menu', 'create', async (ctx) => require('./create').renderTemplatePicker(ctx, deps));
   router.on('menu', 'mybots', async (ctx) => require('./mybots').renderBotList(ctx, deps));
-  router.on('menu', 'buttons', async (ctx) => require('./buttons').renderButtons(ctx, deps));
   router.on('menu', 'hosting', async (ctx) => require('./hosting').renderHosting(ctx, deps));
   router.on('menu', 'templates', async (ctx) => require('./templates').renderTemplates(ctx, deps));
   router.on('menu', 'help', async (ctx) => require('./help').renderHelp(ctx, deps));

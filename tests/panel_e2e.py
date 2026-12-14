@@ -183,9 +183,11 @@ class PanelE2E(unittest.TestCase):
         row = self._publish_button('بوت ترحيب')
         bid = row[0]
 
-        hostbot.fb_list_callback(make_call(self.user, 'fb_list'))
-        listed = self.bot.edited[-1]
-        self.assertIn('fb_pick_%d' % bid, markup_text(listed['reply_markup']))
+        # الزر ظاهر في القائمة الرئيسية نفسها (مش في شاشة منفصلة)
+        menu = markup_text(hostbot.create_main_menu_inline(self.user))
+        self.assertIn('fb_pick_%d' % bid, menu)
+        self.assertIn('code_upload', menu)
+        self.assertNotIn('fb_list', menu)
 
         hostbot.fb_pick_callback(make_call(self.user, 'fb_pick_%d' % bid))
         self.assertIn('ابعت التوكن', self.last_sent())
@@ -223,11 +225,68 @@ class PanelE2E(unittest.TestCase):
     # ---------- 4) القوائم تحمل الأزرار الجديدة ----------
     def test_menus_expose_new_entries(self):
         menu = markup_text(hostbot.create_main_menu_inline(self.user))
-        self.assertIn('fb_list', menu)
-        self.assertIn('بوتات جاهزة', menu)
+        self.assertIn('code_upload', menu, 'زر «رفع كود» في القائمة الرئيسية')
+        self.assertIn('رفع كود', menu)
+        self.assertNotIn('fb_list', menu, 'لا توجد شاشة «بوتات جاهزة» منفصلة')
+        self.assertNotIn('بوتات جاهزة', menu)
         admin_menu = markup_text(hostbot.create_admin_panel())
         self.assertIn('fb_add', admin_menu)
         self.assertIn('fb_manage', admin_menu)
+
+    # ---------- 6) رفع كود: لصق الكود في الشات ----------
+    PY_WITH_TOKEN = (
+        "import telebot\n"
+        "bot = telebot.TeleBot('123456789:AAHpastedInsidePanelCode_1234567890')\n"
+        "bot.polling()"
+    )
+    PY_WITHOUT_TOKEN = (
+        "import os\nimport telebot\n"
+        "bot = telebot.TeleBot(os.environ['BOT_TOKEN'])\n"
+        "bot.polling()"
+    )
+
+    def test_paste_code_with_token(self):
+        hostbot.PENDING_INPUT.clear()
+        hostbot.code_upload_init(make_call(self.user, 'code_upload'))
+        self.assertIn('رفع كود', self.last_sent())
+        self.assertEqual(hostbot.PENDING_INPUT[self.user]['kind'], 'code')
+
+        hostbot.handle_factory_pending_text(make_message(self.user, self.PY_WITH_TOKEN))
+        self.assertIn('لقيت توكن', self.last_sent())
+        self.assertNotIn(self.user, hostbot.PENDING_INPUT)
+        self.assertIn('reply_markup', self.bot.sent[-1])
+
+        folder = hostbot.get_user_folder(self.user)
+        saved = [f for f in os.listdir(folder) if f.startswith('pasted_') and f.endswith('.py')]
+        self.assertTrue(saved, 'الكود محفوظ في مجلد المستخدم')
+        name = saved[-1]
+        self.assertEqual(hostbot.get_user_file_status(self.user, name), hostbot.FILE_STATUS_APPROVED)
+        with open(os.path.join(folder, name), encoding='utf-8') as fh:
+            self.assertIn('telebot.TeleBot', fh.read())
+        env = hostbot.script_env(folder, name)
+        self.assertEqual(env.get('BOT_TOKEN'), '123456789:AAHpastedInsidePanelCode_1234567890')
+
+    def test_paste_code_without_token_asks_for_it(self):
+        hostbot.PENDING_INPUT.clear()
+        hostbot.code_upload_init(make_call(self.user, 'code_upload'))
+        hostbot.handle_factory_pending_text(make_message(self.user, self.PY_WITHOUT_TOKEN))
+        self.assertIn('ملقيتش توكن', self.last_sent())
+        self.assertEqual(hostbot.PENDING_INPUT[self.user]['kind'], 'code_token')
+
+        hostbot.handle_factory_pending_text(make_message(self.user, 'مش-توكن'))
+        self.assertIn('صيغة التوكن غير صحيحة', self.last_sent())
+        self.assertEqual(hostbot.PENDING_INPUT[self.user]['kind'], 'code_token')
+
+        hostbot.handle_factory_pending_text(make_message(self.user, '987654321:AAHpanelUserTokenForTests_1234567890'))
+        self.assertIn('تم حفظ كودك', self.last_sent())
+        self.assertNotIn(self.user, hostbot.PENDING_INPUT)
+
+    def test_paste_unknown_code_is_rejected(self):
+        hostbot.PENDING_INPUT.clear()
+        hostbot.code_upload_init(make_call(self.user, 'code_upload'))
+        hostbot.handle_factory_pending_text(make_message(self.user, 'أهلاً، ده كلام عادي مش كود بوت'))
+        self.assertIn('مش قادر أتعرف', self.last_sent())
+        self.assertEqual(hostbot.PENDING_INPUT[self.user]['kind'], 'code', 'الخطوة تبقى مفتوحة')
 
     # ---------- 5) أرشيف PHP يختار index.php ----------
     def test_zip_prefers_index_php(self):

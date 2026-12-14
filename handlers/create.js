@@ -22,14 +22,21 @@ function requiresAiKey(templateId) {
   return templateId === 'ai';
 }
 
+// قوالب داخلية لا تُعرض للمستخدم (factory-button آلية داخلية للأزرار الجاهزة)
+const INTERNAL_TEMPLATES = new Set(['factory-button']);
+
 async function renderTemplatePicker(ctx, deps) {
-  // قالب "بوت جاهز" داخلي: يُستخدم فقط عبر زر منشور، ولا يظهر كقالب للمستخدم
-  const templates = deps.services.templates.listEnabled(deps.db).filter((t) => t.id !== 'factory-button');
-  if (!templates.length) {
+  const templates = deps.services.templates.listEnabled(deps.db).filter((t) => !INTERNAL_TEMPLATES.has(t.id));
+  const buttons = require('../services/buttonService').listPublished(deps.db);
+  if (!templates.length && !buttons.length) {
     await show(ctx, '⚠️ لا توجد قوالب متاحة حالياً. تواصل مع الأدمن.', [backRow('menu')]);
     return;
   }
   const rows = grid(templates.map((t) => btn(t.name, `tpl:show:${t.id}`)), 2);
+  // أزرار الأدمن تظهر في نفس شاشة الإنشاء جنب القوالب، وباسم الأدمن نفسه
+  for (const b of buttons) {
+    rows.push([btn(`🧩 ${b.label}`, `btn:pick:${b.id}`)]);
+  }
   rows.push(...backRow('menu'));
   await show(
     ctx,
@@ -41,7 +48,6 @@ async function renderTemplatePicker(ctx, deps) {
 async function renderTemplateDetails(ctx, deps, templateId) {
   const template = deps.services.templates.getById(deps.db, templateId);
   if (!template) throw appError('NOT_FOUND', 'القالب غير موجود.');
-  if (template.id === 'factory-button') throw appError('NOT_FOUND', 'هذا القالب غير متاح.');
   const features = templateExtraFields(template);
   const lines = [
     `🧩 <b>${escapeHtml(template.name)}</b>`,
@@ -89,7 +95,7 @@ async function askName(ctx, deps, templateId, extra = {}) {
       '📝 <b>اسم البوت</b>',
       '',
       'أرسل اسماً واضحاً لبوتك (من 2 إلى 40 حرفاً).',
-      `مثال: ${escapeHtml(extra.buttonLabel || 'بوت خدمة العملاء')}`,
+      'مثال: بوت خدمة العملاء',
       '',
       'أرسل /cancel للإلغاء.',
     ].join('\n'),
@@ -105,6 +111,15 @@ async function handleName(ctx, text, deps) {
     return;
   }
   session.data = { ...(session.data || {}), name };
+  if (session.data.pendingTokenEnc && session.data.telegramBotId) {
+    // الكود المرفوع كان فيه توكنه، فلا نطلبه مرة تانية
+    session.data = { ...session.data, tokenEnc: session.data.pendingTokenEnc };
+    delete session.data.pendingTokenEnc;
+    session.step = 'create:confirm';
+    deps.session.set(ctx.chat.id, session);
+    await renderConfirm(ctx, deps);
+    return;
+  }
   session.step = 'create:token';
   deps.session.set(ctx.chat.id, session);
 
@@ -221,7 +236,7 @@ async function renderConfirm(ctx, deps) {
   const session = ctx.session;
   const data = session.data || {};
   const template = deps.services.templates.getById(deps.db, data.templateId);
-  // اسم الزر يُقرأ من قاعدة البيانات دائماً (لا نعتمد على بيانات الجلسة وحدها)
+  // اسم الزر يُقرأ من قاعدة البيانات دائماً حتى لا يظهر اسم عام
   if (data.buttonId) {
     try {
       const row = require('../services/buttonService').getById(deps.db, data.buttonId);
@@ -261,9 +276,6 @@ async function doCreate(ctx, deps) {
   const user = ctx.state.user;
   const template = deps.services.templates.getById(deps.db, data.templateId);
   if (!template) throw appError('NOT_FOUND', 'القالب غير موجود.');
-  if (template.id === 'factory-button' && !data.buttonId) {
-    throw appError('VALIDATION', 'ابدأ من زر في «🧩 بوتات جاهزة» حتى يُنشأ بوت بنفس اسم الزر.');
-  }
 
   ensureCanCreate(ctx, deps);
 
@@ -375,10 +387,6 @@ function register({ bot, router, deps }) {
     const templateId = args[0];
     const template = deps.services.templates.getById(deps.db, templateId);
     if (!template || !template.enabled) throw appError('NOT_FOUND', 'القالب غير متاح.');
-    if (templateId === 'factory-button') {
-      await alert(ctx, 'هذا بوت جاهز: ابدأه من «🧩 بوتات جاهزة» حتى يصل اسمه الصحيح.');
-      return;
-    }
     try {
       ensureCanCreate(ctx, deps);
     } catch (err) {

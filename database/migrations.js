@@ -184,6 +184,13 @@ const migrations = [
       ALTER TABLE bots ADD COLUMN button_id INTEGER REFERENCES factory_buttons (id) ON DELETE SET NULL;
     `,
   },
+  {
+    version: 4,
+    name: 'factory_buttons_published',
+    sql: `
+      ALTER TABLE factory_buttons ADD COLUMN published INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
 ];
 
 function applyMigrations(conn, log = () => {}) {

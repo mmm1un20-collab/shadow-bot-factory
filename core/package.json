@@ -1,0 +1,22 @@
+{
+  "name": "shadow-bot-factory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SHADOW BOT FACTORY - منصة مركزية لإنشاء وإدارة واستضافة بوتات تيليجرام",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test \"tests/**/*.test.js\" \"templates/*/test.js\" \"templates/_lib/*.test.js\"",
+    "test:core": "node --test \"tests/**/*.test.js\"",
+    "test:templates": "node --test \"templates/*/test.js\" \"templates/_lib/*.test.js\""
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "telegraf": "^4.16.3"
+  },
+  "license": "UNLICENSED"
+}

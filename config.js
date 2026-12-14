@@ -98,10 +98,6 @@ function buildConfig(env = process.env) {
     pythonBinary: str(env.PYTHON_BINARY, 'python3'),
     phpBinary: str(env.PHP_BINARY, 'php'),
 
-    // --- أدوات تشغيل قد لا تأتي مع صورة الاستضافة (php / pip) ---
-    phpBinary: str(env.PHP_BINARY, ''),
-    pythonPipPath: str(env.SHADOW_PIP_PATH, ''),
-
     // --- إضافات التشغيل ---
     publicBaseUrl: str(env.PUBLIC_BASE_URL, ''),
     maxUploadMb: int(env.MAX_UPLOAD_MB, 20),

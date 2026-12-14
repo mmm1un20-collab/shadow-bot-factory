@@ -34,23 +34,6 @@ function detectEntry(dir, runtime) {
   return null;
 }
 
-async function renderButtons(ctx, deps) {
-  const buttons = buttonService.listEnabled(deps.db);
-  const rows = grid(buttons.map((b) => btn(b.label, `btn:pick:${b.id}`)), 2);
-  if (ctx.state.isAdmin) rows.push([btn('➕ إضافة زر جديد', 'adm:btnadd')]);
-  rows.push(...backRow('menu'));
-  const lines = [
-    '🧩 <b>بوتات جاهزة</b>',
-    '',
-    buttons.length
-      ? 'اختر زراً، وسيُطلب منك توكن بوتك الخاص ثم يعمل بنفس السلوك.'
-      : 'لا توجد أزرار منشورة بعد.',
-    '',
-    ctx.state.isAdmin ? '🛡 كأدمن: يمكنك إضافة زر جديد ورفع ملف البوت.' : '',
-  ].filter(Boolean);
-  await show(ctx, lines.join('\n'), rows);
-}
-
 async function startButtonFlow(ctx, deps, buttonId) {
   const button = buttonService.getById(deps.db, buttonId);
   if (!button || !button.enabled) throw appError('NOT_FOUND', 'هذا الزر غير متاح حالياً.');
@@ -162,8 +145,6 @@ async function handleButtonFile(ctx, deps) {
 }
 
 function register({ bot, router, deps }) {
-  router.nav('buttons', async (ctx) => renderButtons(ctx, deps));
-  router.on('menu', 'buttons', async (ctx) => renderButtons(ctx, deps));
   router.on('btn', 'pick', async (ctx, args) => startButtonFlow(ctx, deps, args[0]));
 
   router.on('adm', 'buttons', async (ctx) => {
@@ -240,5 +221,4 @@ function register({ bot, router, deps }) {
 }
 
 module.exports = register;
-module.exports.renderButtons = renderButtons;
 module.exports.renderAdminButtons = renderAdminButtons;
