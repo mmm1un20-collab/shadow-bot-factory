@@ -1,0 +1,33 @@
+# Render Blueprint - SHADOW BOT FACTORY
+# خدمة ويب على الخطة المجانية (Free): بدون بطاقة، 750 ساعة شهرياً.
+services:
+  - type: web
+    name: shadow-bot-factory
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm install --omit=dev --omit=optional --no-audit --no-fund
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: NODE_ENV
+        value: production
+      - key: DB_DRIVER
+        value: node
+      - key: HOSTING_MODE
+        value: process
+      - key: DATABASE_PATH
+        value: data/shadow.db
+      - key: TIMEZONE
+        value: Africa/Cairo
+      # الأسرار تُدخل في لوحة Render فقط (sync: false = لا تُخزَّن في المستودع)
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false

@@ -1,0 +1,25 @@
+{
+  "id": "group-admin",
+  "name": "إدارة المجموعات",
+  "description": "أوامر إشراف للمجموعات: حظر، طرد، كتم، تحذيرات، تثبيت وحذف، بصلاحيات مشرف تيليجرام.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "تحية الأعضاء الجدد",
+    "حظر/طرد/كتم بصلاحيات",
+    "نظام تحذيرات",
+    "مكافحة سبام أساسية",
+    "احترام صلاحيات Telegram"
+  ],
+  "commands": [
+    "/start",
+    "/warn",
+    "/warns",
+    "/mute",
+    "/ban",
+    "/help"
+  ],
+  "author": "external"
+}

@@ -1,0 +1,3 @@
+# SHADOW BOT FACTORY - متطلبات Python
+# المشروع مكتوب بـ Node.js، وملف main.py مجرد مُشغّل (bootstrap)
+# يثبّت حزم npm ثم يشغّل التطبيق. لا توجد حزم Python مطلوبة.

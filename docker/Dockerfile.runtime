@@ -1,0 +1,26 @@
+# صورة تشغيل البوتات المستضافة (runtime) — لا تحتوي أي أسرار ولا .env ولا بيانات
+# تُبنى مرة واحدة، وتُشغّل منها النسخ المستضافة داخل حاويات معزولة.
+# لا تُركّب مجلد المشروع داخل الحاوية: الصورة تحتوي الكود، والنسخة تُركّب مجلد بياناتها فقط.
+FROM node:22-slim
+
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+RUN npm install --omit=dev --omit=optional --no-audit --no-fund
+
+# كود التشغيل فقط (بدون .env وبدون data وبدون node_modules المحلي)
+COPY config.js index.js ./
+COPY core ./core
+COPY utils ./utils
+COPY database ./database
+COPY services ./services
+COPY templates ./templates
+
+# مستخدم غير جذري
+RUN useradd -m -u 10001 shadow && chown -R shadow:shadow /app
+USER shadow
+
+ENV NODE_ENV=production
+WORKDIR /data
+
+CMD ["node", "/app/core/instanceRunner.js"]

@@ -1,0 +1,18 @@
+{
+  "id": "node-hosting",
+  "name": "استضافة Node.js",
+  "description": "بوت يستضيف مشاريع Node.js: استقبال ملف أو ZIP، تثبيت package.json، تشغيل وإدارة المشروع مع سجلات.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "استقبال ملف .js أو أرشيف .zip",
+    "تثبيت package.json تلقائياً مرة واحدة",
+    "تشغيل كل مشروع كعملية فرعية منفصلة",
+    "سجلات مباشرة وإيقاف وإعادة تشغيل وحذف",
+    "مجلد منفصل لكل مستخدم وعزل بين المشاريع",
+    "حد أقصى 3 مشاريع لكل مستخدم"
+  ],
+  "commands": ["/start", "/projects", "/help", "/cancel"]
+}

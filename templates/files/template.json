@@ -1,0 +1,28 @@
+{
+  "id": "files",
+  "name": "إدارة الملفات",
+  "description": "فهرس بيانات وصفية لملفات المحادثة مع إعادة إرسال بالـfile_id، بدون تنزيل أو تنفيذ.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "تسجيل بيانات وصفية للملفات (اسم، نوع، حجم، معرّفات)",
+    "بحث بالاسم وبالوسوم (/search)",
+    "إضافة وسوم لكل ملف (/tag)",
+    "إعادة إرسال الملف بالـfile_id",
+    "عزل كامل: كل مستخدم يرى ملفاته فقط"
+  ],
+  "commands": [
+    "/start",
+    "/files",
+    "/file",
+    "/send",
+    "/fileid",
+    "/tag",
+    "/search",
+    "/forget",
+    "/help"
+  ],
+  "author": "external"
+}

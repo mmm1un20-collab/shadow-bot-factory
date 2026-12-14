@@ -1,0 +1,27 @@
+{
+  "id": "multitools",
+  "name": "أدوات بسيطة",
+  "description": "أدوات عامة غير ضارة: آيدي، وقت، حاسبة آمنة، هاش، Base64، وUUID.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "/id /time",
+    "حاسبة آمنة بدون تنفيذ كود",
+    "هاش وBase64",
+    "UUID",
+    "حد استخدام لكل مستخدم"
+  ],
+  "commands": [
+    "/start",
+    "/id",
+    "/time",
+    "/calc",
+    "/hash",
+    "/b64",
+    "/uuid",
+    "/help"
+  ],
+  "author": "external"
+}

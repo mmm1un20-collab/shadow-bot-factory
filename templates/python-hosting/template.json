@@ -1,0 +1,18 @@
+{
+  "id": "python-hosting",
+  "name": "استضافة Python",
+  "description": "بوت يستضيف مشاريع Python: استقبال ملف أو ZIP، تثبيت requirements.txt، تشغيل وإدارة المشروع مع سجلات.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entry": "index.js",
+  "needsToken": true,
+  "features": [
+    "استقبال ملف .py أو أرشيف .zip",
+    "تثبيت requirements.txt تلقائياً مرة واحدة",
+    "تشغيل كل مشروع كعملية فرعية منفصلة",
+    "سجلات مباشرة وإيقاف وإعادة تشغيل وحذف",
+    "مجلد منفصل لكل مستخدم وعزل بين المشاريع",
+    "حد أقصى 3 مشاريع لكل مستخدم"
+  ],
+  "commands": ["/start", "/projects", "/help", "/cancel"]
+}
