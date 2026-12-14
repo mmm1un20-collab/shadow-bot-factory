@@ -39,7 +39,13 @@ const MAIN_MENU = [
   [btn('⚙️ الإعدادات', 'menu:settings')],
 ];
 
+/** صفوف القائمة الرئيسية (مصفوفة صفوف جاهزة لتمريرها إلى show) */
 function mainMenu() {
+  return MAIN_MENU;
+}
+
+/** نفس القائمة بصيغة inline_keyboard كاملة (لمن يحتاج reply_markup جاهزاً) */
+function mainMenuMarkup() {
   return inline(MAIN_MENU);
 }
 
@@ -47,4 +53,4 @@ function adminRow(isAdmin) {
   return isAdmin ? [[btn('🛡 لوحة الأدمن', 'adm:home')]] : [];
 }
 
-module.exports = { btn, urlBtn, inline, backRow, backCancelRow, grid, mainMenu, adminRow, MAIN_MENU };
+module.exports = { btn, urlBtn, inline, backRow, backCancelRow, grid, mainMenu, mainMenuMarkup, adminRow, MAIN_MENU };
