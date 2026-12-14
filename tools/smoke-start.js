@@ -35,6 +35,14 @@ const stubPm = {
   templateService.syncTemplates(db, path.join(__dirname, '..', 'templates'), () => {});
 
   const { bot } = createMainBot({ db, config, logger, pm: stubPm });
+  const origCallApi = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.callApi = async (method, payload, opts) => {
+    const result = await origCallApi(method, payload, opts);
+    if (method === 'sendMessage') {
+      console.log(`sendMessage ok: message_id=${result && result.message_id} chat=${payload && payload.chat_id}`);
+    }
+    return result;
+  };
   const me = await bot.telegram.getMe();
   bot.botInfo = me;
   console.log(`getMe ok: @${me.username} (id ${me.id})`);
