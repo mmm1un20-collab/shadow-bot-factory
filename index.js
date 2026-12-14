@@ -86,7 +86,7 @@ async function main() {
   deps.bot = bot;
   const session = new SessionStore(db);
 
-  // تشغيل استقبال التحديثات عبر حلقة polling خاصة بنا.
+  // تشغيل استقبال التحديثات عبر حلقة polling خاصة بنا (bot.launch لا ينتهي في هذه البيئة).
   try {
     const me = await bot.telegram.getMe();
     bot.botInfo = me;

@@ -40,18 +40,13 @@ const MAIN_MENU = [
   [btn('⚙️ الإعدادات', 'menu:settings')],
 ];
 
-/** صفوف القائمة الرئيسية (مصفوفة صفوف جاهزة لتمريرها إلى show) */
+/** يعيد صفوف الأزرار (وليست كائن keyboard) حتى يمكن دمجها مع صفوف أخرى */
 function mainMenu() {
-  return MAIN_MENU;
-}
-
-/** نفس القائمة بصيغة inline_keyboard كاملة (لمن يحتاج reply_markup جاهزاً) */
-function mainMenuMarkup() {
-  return inline(MAIN_MENU);
+  return MAIN_MENU.map((row) => row.map((item) => ({ ...item })));
 }
 
 function adminRow(isAdmin) {
   return isAdmin ? [[btn('🛡 لوحة الأدمن', 'adm:home')]] : [];
 }
 
-module.exports = { btn, urlBtn, inline, backRow, backCancelRow, grid, mainMenu, mainMenuMarkup, adminRow, MAIN_MENU };
+module.exports = { btn, urlBtn, inline, backRow, backCancelRow, grid, mainMenu, adminRow, MAIN_MENU };

@@ -39,8 +39,7 @@ test('mainMenu يعيد صفوفاً (مصفوفة) لا كائن reply_markup',
   assert.ok(rows.length >= 4);
   assert.ok(rows.every((row) => Array.isArray(row) && row.length > 0));
   assert.ok(rows.flat().every((b) => b.text && b.callback_data));
-  const markup = keyboards.mainMenuMarkup();
-  assert.ok(Array.isArray(markup.inline_keyboard));
+
 });
 
 test('/start وكل أزرار القائمة تعمل عبر مسار البوت الحقيقي', async (t) => {

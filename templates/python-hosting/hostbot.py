@@ -125,14 +125,54 @@ def user_deps_dir(user_folder):
     os.makedirs(deps, exist_ok=True)
     return deps
 
-def script_env(user_folder):
-    """بيئة تشغيل السكربت: PYTHONPATH يضم مكتبات المستخدم فقط"""
+def _factory_tokens_path(user_folder):
+    return os.path.join(user_folder, '.factory_tokens.json')
+
+def set_factory_token(user_folder, file_name, token):
+    """يحفظ توكن المستخدم لملف زر جاهز داخل مجلده فقط (لا يدخل المستودع ولا الشات)"""
+    path = _factory_tokens_path(user_folder)
+    data = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding='utf-8') as fh:
+                data = json.load(fh) or {}
+        except Exception:
+            data = {}
+    data[file_name] = token
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(data, fh)
+    os.replace(tmp, path)
+    try:
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+
+def get_factory_token(user_folder, file_name):
+    path = _factory_tokens_path(user_folder)
+    if not os.path.exists(path):
+        return ''
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh) or {}
+        return str(data.get(file_name) or '')
+    except Exception:
+        return ''
+
+def script_env(user_folder, file_name=None):
+    """بيئة تشغيل السكربت: PYTHONPATH يضم مكتبات المستخدم فقط + توكن الزر الجاهز إن وجد"""
     env = os.environ.copy()
     deps = os.path.join(user_folder, '.deps')
     if os.path.isdir(deps):
         existing = env.get('PYTHONPATH')
         env['PYTHONPATH'] = deps + (os.pathsep + existing if existing else '')
     env['PYTHONUNBUFFERED'] = '1'
+    if file_name:
+        token = get_factory_token(user_folder, file_name)
+        if token:
+            env['BOT_TOKEN'] = token
+            env['TELEGRAM_BOT_TOKEN'] = token
+            env['TOKEN'] = token
     return env
 
 # --- Command Button Layouts (ReplyKeyboardMarkup) ---
@@ -181,6 +221,10 @@ def init_db():
         # Add 'last_interaction' column to active_users if it doesn't exist
         try: c.execute("ALTER TABLE active_users ADD COLUMN last_interaction TEXT")
         except sqlite3.OperationalError: pass # Column already exists
+
+        c.execute('''CREATE TABLE IF NOT EXISTS factory_buttons
+                     (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, entry_file TEXT, file_type TEXT,
+                      created_by INTEGER, created_at TEXT)''')
 
         # Ensure owner and initial admin are in admins table
         c.execute('INSERT OR IGNORE INTO admins (user_id) VALUES (?)', (OWNER_ID,))
@@ -462,7 +506,7 @@ def run_script(script_path, script_owner_id, user_folder, file_name, message_obj
             logger.info(f"Running Python pre-check: {' '.join(check_command)}")
             check_proc = None
             try:
-                check_proc = subprocess.Popen(check_command, cwd=user_folder, env=script_env(user_folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='ignore')
+                check_proc = subprocess.Popen(check_command, cwd=user_folder, env=script_env(user_folder, file_name), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='ignore')
                 stdout, stderr = check_proc.communicate(timeout=5)
                 return_code = check_proc.returncode
                 logger.info(f"Python Pre-check early. RC: {return_code}. Stderr: {stderr[:200]}...")
@@ -513,7 +557,7 @@ def run_script(script_path, script_owner_id, user_folder, file_name, message_obj
                  startupinfo = subprocess.STARTUPINFO(); startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                  startupinfo.wShowWindow = subprocess.SW_HIDE
             process = subprocess.Popen(
-                [sys.executable, script_path], cwd=user_folder, env=script_env(user_folder),
+                [sys.executable, script_path], cwd=user_folder, env=script_env(user_folder, file_name),
                 stdout=log_file, stderr=log_file,
                 stdin=subprocess.PIPE, startupinfo=startupinfo, creationflags=creationflags,
                 encoding='utf-8', errors='ignore'
@@ -580,7 +624,7 @@ def run_js_script(script_path, script_owner_id, user_folder, file_name, message_
             logger.info(f"Running JS pre-check: {' '.join(check_command)}")
             check_proc = None
             try:
-                check_proc = subprocess.Popen(check_command, cwd=user_folder, env=script_env(user_folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='ignore')
+                check_proc = subprocess.Popen(check_command, cwd=user_folder, env=script_env(user_folder, file_name), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='ignore')
                 stdout, stderr = check_proc.communicate(timeout=5)
                 return_code = check_proc.returncode
                 logger.info(f"JS Pre-check early. RC: {return_code}. Stderr: {stderr[:200]}...")
@@ -637,6 +681,7 @@ def run_js_script(script_path, script_owner_id, user_folder, file_name, message_
             process = subprocess.Popen(
                 ['node', script_path], cwd=user_folder, stdout=log_file, stderr=log_file,
                 stdin=subprocess.PIPE, startupinfo=startupinfo, creationflags=creationflags,
+                env=script_env(user_folder, file_name),
                 encoding='utf-8', errors='ignore'
             )
             logger.info(f"Started JS process {process.pid} for {script_key}")
@@ -670,6 +715,98 @@ def run_js_script(script_path, script_owner_id, user_folder, file_name, message_
              logger.warning(f"Cleaning up {script_key} due to error in run_js_script.")
              kill_process_tree(bot_scripts[script_key])
              del bot_scripts[script_key]
+
+def run_php_script(script_path, script_owner_id, user_folder, file_name, message_obj_for_reply, attempt=1):
+    """Run a PHP bot script. Mirrors run_js_script but lints with `php -l` first."""
+    max_attempts = 2
+    if attempt > max_attempts:
+        bot.reply_to(message_obj_for_reply, f"❌ فشل في تشغيل '{file_name}' بعد {max_attempts} محاولات. تحقق من السجلات.")
+        return
+
+    script_key = f"{script_owner_id}_{file_name}"
+    logger.info(f"Attempt {attempt} to run PHP script: {script_path} (Key: {script_key}) for user {script_owner_id}")
+
+    file_status = get_user_file_status(script_owner_id, file_name)
+    if file_status != FILE_STATUS_APPROVED:
+        bot.reply_to(message_obj_for_reply, f"⚠️ لا يمكن تشغيل '{file_name}'. حالته: {file_status}. يجب أن يكون '{FILE_STATUS_APPROVED}'.")
+        return
+
+    try:
+        if not os.path.exists(script_path):
+            bot.reply_to(message_obj_for_reply, f"❌ خطأ: النص '{file_name}' غير موجود في '{script_path}'!")
+            if script_owner_id in user_files:
+                user_files[script_owner_id] = [f for f in user_files.get(script_owner_id, []) if f[0] != file_name]
+            remove_user_file_db(script_owner_id, file_name)
+            return
+
+        php_bin = os.environ.get('PHP_BINARY') or shutil.which('php') or ''
+        if not php_bin:
+            logger.error("PHP binary not found on this host")
+            bot.reply_to(message_obj_for_reply,
+                         "❌ خطأ: 'php' غير موجود على السيرفر. ثبّت PHP أو اضبط PHP_BINARY، وبعدها شغّل الملف تاني.")
+            return
+        if attempt == 1:
+            logger.info(f"Running PHP lint: {php_bin} -l {script_path}")
+            try:
+                lint = subprocess.run([php_bin, '-l', script_path], cwd=user_folder, env=script_env(user_folder, file_name),
+                                      capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=10)
+                if lint.returncode != 0:
+                    safe_notify(message_obj_for_reply, f"⚠️ فحص '{file_name}' وجد خطأ في الصيغة، وهشغّله برضه:\n\n{(lint.stdout or lint.stderr)[:500]}")
+            except (FileNotFoundError, PermissionError):
+                logger.error("PHP binary is not executable")
+                bot.reply_to(message_obj_for_reply, "❌ خطأ: 'php' غير موجود أو غير قابل للتشغيل على السيرفر. ثبّت PHP أو اضبط PHP_BINARY.")
+                return
+            except subprocess.TimeoutExpired:
+                logger.info("PHP lint timed out (>10s), continuing to run anyway.")
+            except Exception as e:
+                logger.warning(f"PHP lint failed unexpectedly for {script_key}: {e}")
+
+        logger.info(f"Starting long-running PHP process for {script_key}")
+        log_file_path = os.path.join(user_folder, f"{os.path.splitext(file_name)[0]}.log")
+        try:
+            log_file = open(log_file_path, 'w', encoding='utf-8', errors='ignore')
+        except Exception as e:
+            logger.error(f"Failed to open log file '{log_file_path}' for PHP script {script_key}: {e}", exc_info=True)
+            bot.reply_to(message_obj_for_reply, f"❌ فشل في فتح ملف السجل '{log_file_path}': {e}")
+            return
+        process = None
+        try:
+            startupinfo = None; creationflags = 0
+            if os.name == 'nt':
+                startupinfo = subprocess.STARTUPINFO(); startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                startupinfo.wShowWindow = subprocess.SW_HIDE
+            process = subprocess.Popen(
+                [php_bin, script_path], cwd=user_folder, stdout=log_file, stderr=log_file,
+                stdin=subprocess.PIPE, startupinfo=startupinfo, creationflags=creationflags,
+                env=script_env(user_folder, file_name),
+                encoding='utf-8', errors='ignore'
+            )
+            logger.info(f"Started PHP process {process.pid} for {script_key}")
+            bot_scripts[script_key] = {
+                'process': process, 'log_file': log_file, 'file_name': file_name,
+                'chat_id': message_obj_for_reply.chat.id,
+                'script_owner_id': script_owner_id,
+                'start_time': datetime.now(), 'user_folder': user_folder, 'type': 'php', 'script_key': script_key
+            }
+            bot.reply_to(message_obj_for_reply, f"✅ تم تشغيل نص PHP '{file_name}'! (PID: {process.pid}) (للمستخدم: {script_owner_id})")
+        except FileNotFoundError:
+            logger.error("PHP binary not found for long run")
+            if log_file and not log_file.closed: log_file.close()
+            bot.reply_to(message_obj_for_reply, "❌ خطأ: 'php' غير موجود للتشغيل الطويل. تأكد من تثبيت PHP.")
+            if script_key in bot_scripts: del bot_scripts[script_key]
+        except Exception as e:
+            if log_file and not log_file.closed: log_file.close()
+            logger.error(f"❌ خطأ في بدء نص PHP '{file_name}': {e}", exc_info=True)
+            bot.reply_to(message_obj_for_reply, f"❌ خطأ في بدء نص PHP '{file_name}': {e}")
+            if process and process.poll() is None:
+                kill_process_tree({'process': process, 'log_file': log_file, 'script_key': script_key})
+            if script_key in bot_scripts: del bot_scripts[script_key]
+    except Exception as e:
+        logger.error(f"❌ خطأ غير متوقع في تشغيل نص PHP '{file_name}': {e}", exc_info=True)
+        bot.reply_to(message_obj_for_reply, f"❌ خطأ غير متوقع في تشغيل نص PHP '{file_name}': {e}")
+        if script_key in bot_scripts:
+            kill_process_tree(bot_scripts[script_key])
+            del bot_scripts[script_key]
 
 # --- Map Telegram import names to actual PyPI package names ---
 TELEGRAM_MODULES = {
@@ -807,6 +944,54 @@ def remove_user_file_db(user_id, file_name):
         except sqlite3.Error as e: logger.error(f"❌ SQLite error removing file for {user_id}, {file_name}: {e}")
         except Exception as e: logger.error(f"❌ Unexpected error removing file for {user_id}, {file_name}: {e}", exc_info=True)
         finally: conn.close()
+
+FACTORY_BUTTONS_DIR = os.path.join(BASE_DIR, 'factory_buttons')
+PENDING_INPUT = {}  # user_id -> {'kind': ..., ...} خطوة نصية/ملفية بانتظار رد المستخدم
+
+def factory_button_dir(button_id):
+    path = os.path.join(FACTORY_BUTTONS_DIR, str(int(button_id)))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def create_factory_button(label, entry_file, file_type, created_by):
+    with DB_LOCK:
+        conn = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+        try:
+            c = conn.cursor()
+            c.execute('INSERT INTO factory_buttons (label, entry_file, file_type, created_by, created_at) VALUES (?, ?, ?, ?, ?)',
+                      (label, entry_file, file_type, created_by, datetime.now().isoformat(timespec='seconds')))
+            conn.commit()
+            return c.lastrowid
+        finally:
+            conn.close()
+
+def list_factory_buttons():
+    conn = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+    try:
+        c = conn.cursor()
+        c.execute('SELECT id, label, entry_file, file_type, created_by, created_at FROM factory_buttons ORDER BY id')
+        return c.fetchall()
+    finally:
+        conn.close()
+
+def get_factory_button(button_id):
+    conn = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+    try:
+        c = conn.cursor()
+        c.execute('SELECT id, label, entry_file, file_type, created_by, created_at FROM factory_buttons WHERE id = ?', (int(button_id),))
+        return c.fetchone()
+    finally:
+        conn.close()
+
+def delete_factory_button(button_id):
+    with DB_LOCK:
+        conn = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+        try:
+            conn.execute('DELETE FROM factory_buttons WHERE id = ?', (int(button_id),))
+            conn.commit()
+        finally:
+            conn.close()
+    shutil.rmtree(factory_button_dir(button_id), ignore_errors=True)
 
 def add_active_user(user_id):
     active_users.add(user_id)
@@ -953,7 +1138,8 @@ def create_main_menu_inline(user_id):
         types.InlineKeyboardButton('📤 رفع ملف', callback_data='upload'),
         types.InlineKeyboardButton('📂 فحص الملفات', callback_data='check_files'),
         types.InlineKeyboardButton('⚡ سرعة البوت', callback_data='speed'),
-        types.InlineKeyboardButton('📞 التواصل مع المالك', url=f'https://t.me/{YOUR_USERNAME.replace("@RLH55", "")}')
+        types.InlineKeyboardButton('📞 التواصل مع المالك', url=f'https://t.me/{YOUR_USERNAME.replace("@RLH55", "")}'),
+        types.InlineKeyboardButton('🧩 بوتات جاهزة', callback_data='fb_list')
     ]
 
     if user_id in admin_ids:
@@ -974,12 +1160,14 @@ def create_main_menu_inline(user_id):
         markup.add(admin_buttons[2], admin_buttons[5])
         markup.add(admin_buttons[4], admin_buttons[6]) # Admin Panel, Pending Files
         markup.add(buttons[4])
+        markup.add(buttons[5])
     else:
         markup.add(buttons[0])
         markup.add(buttons[1], buttons[2])
         markup.add(buttons[3])
         markup.add(types.InlineKeyboardButton('📊 الإحصائيات', callback_data='stats'))
         markup.add(buttons[4])
+        markup.add(buttons[5])
     return markup
 
 def create_reply_keyboard_main_menu(user_id):
@@ -1028,6 +1216,10 @@ def create_admin_panel():
         types.InlineKeyboardButton('➖ إزالة نقاط', callback_data='remove_points') # New
     )
     markup.row(types.InlineKeyboardButton('🔍 فحص نقاط', callback_data='check_points')) # New
+    markup.row(
+        types.InlineKeyboardButton('➕ إضافة زر بوت', callback_data='fb_add'),
+        types.InlineKeyboardButton('🗂 إدارة أزرار البوتات', callback_data='fb_manage')
+    )
     markup.row(types.InlineKeyboardButton('🔙 العودة إلى الرئيسي', callback_data='back_to_main'))
     return markup
 
@@ -1124,6 +1316,7 @@ def handle_zip_file(downloaded_file_content, file_name_zip, message, target_dir,
         extracted_items = os.listdir(temp_dir)
         py_files = [f for f in extracted_items if f.endswith('.py')]
         js_files = [f for f in extracted_items if f.endswith('.js')]
+        php_files = [f for f in extracted_items if f.endswith('.php')]
         req_file = 'requirements.txt' if 'requirements.txt' in extracted_items else None
         pkg_json = 'package.json' if 'package.json' in extracted_items else None
 
@@ -1172,16 +1365,21 @@ def handle_zip_file(downloaded_file_content, file_name_zip, message, target_dir,
 
         main_script_name = None; file_type = None
         preferred_py = ['main.py', 'bot.py', 'app.py']; preferred_js = ['index.js', 'main.js', 'bot.js', 'app.js']
+        preferred_php = ['index.php', 'bot.php', 'main.php', 'app.php']
         for p in preferred_py:
             if p in py_files: main_script_name = p; file_type = 'py'; break
         if not main_script_name:
              for p in preferred_js:
                  if p in js_files: main_script_name = p; file_type = 'js'; break
         if not main_script_name:
+             for p in preferred_php:
+                 if p in php_files: main_script_name = p; file_type = 'php'; break
+        if not main_script_name:
             if py_files: main_script_name = py_files[0]; file_type = 'py'
             elif js_files: main_script_name = js_files[0]; file_type = 'js'
+            elif php_files: main_script_name = php_files[0]; file_type = 'php'
         if not main_script_name:
-            bot.reply_to(message, "❌ لم يتم العثور على نص `.py` أو `.js` في الأرشيف!"); return
+            bot.reply_to(message, "❌ لم يتم العثور على نص `.py` أو `.js` أو `.php` في الأرشيف!"); return
 
         logger.info(f"Moving extracted files from {temp_dir} to {user_folder}")
         moved_count = 0
@@ -1682,6 +1880,11 @@ def handle_file_upload_doc(message):
     doc = message.document
     logger.info(f"Doc from {user_id}: {doc.file_name} ({doc.mime_type}), Size: {doc.file_size}")
 
+    _pending_doc = PENDING_INPUT.get(user_id)
+    if _pending_doc and _pending_doc.get('kind') == 'fb_file':
+        handle_factory_button_file(message)
+        return
+
     if is_user_banned(user_id):
         bot.send_message(chat_id, "🚫 لقد تم حظرك من استخدام هذا البوت.")
         return
@@ -1707,8 +1910,8 @@ def handle_file_upload_doc(message):
     file_name = safe_filename(doc.file_name)
     if not doc.file_name: bot.reply_to(message, "⚠️ لا يوجد اسم للملف. تأكد من وجود اسم للملف."); return
     file_ext = os.path.splitext(file_name)[1].lower()
-    if file_ext not in ['.py', '.js', '.zip']:
-        bot.reply_to(message, "⚠️ نوع غير مدعوم! فقط `.py`، `.js`، `.zip` مسموح.")
+    if file_ext not in ['.py', '.js', '.php', '.zip']:
+        bot.reply_to(message, "⚠️ نوع غير مدعوم! فقط `.py`، `.js`، `.php`، `.zip` مسموح.")
         return
     max_file_size = 20 * 1024 * 1024 # 20 MB
     if doc.file_size > max_file_size:
@@ -1854,6 +2057,11 @@ def handle_callbacks(call):
         elif data.startswith('reject_file_'): admin_required_callback(call, reject_file_callback) # New
         elif data.startswith('view_pending_file_'): admin_required_callback(call, view_pending_file_callback) # New
         elif data.startswith('view_pending_log_'): admin_required_callback(call, view_pending_log_callback) # New
+        elif data == 'fb_list': fb_list_callback(call)
+        elif data == 'fb_manage': admin_required_callback(call, fb_manage_callback)
+        elif data == 'fb_add': admin_required_callback(call, fb_add_init_callback)
+        elif data.startswith('fb_pick_'): fb_pick_callback(call)
+        elif data.startswith('fb_del_'): admin_required_callback(call, fb_delete_callback)
         else:
             bot.answer_callback_query(call.id, "عملية غير معروفة.")
             logger.warning(f"Unhandled callback data: {data} from user {user_id}")
@@ -2066,6 +2274,8 @@ def start_bot_callback(call):
             threading.Thread(target=run_script, args=(file_path, script_owner_id, user_folder, file_name, call.message)).start()
         elif file_type == 'js':
             threading.Thread(target=run_js_script, args=(file_path, script_owner_id, user_folder, file_name, call.message)).start()
+        elif file_type == 'php':
+            threading.Thread(target=run_php_script, args=(file_path, script_owner_id, user_folder, file_name, call.message)).start()
         else:
              bot.send_message(chat_id_for_reply, f"❌ خطأ: نوع ملف غير معروف '{file_type}' لـ '{file_name}'."); return
 
@@ -3126,6 +3336,173 @@ def cleanup():
         else: logger.info(f"Script {key} already removed.")
     logger.warning("Cleanup finished.")
 atexit.register(cleanup)
+
+
+# --- Factory buttons: admin publishes a button, users press it and supply their own token ---
+def _factory_button_line(row):
+    bid, label, entry, ftype, _created_by, _created = row
+    return f"`{bid}` — {label} ({ftype}: `{entry}`)"
+
+def fb_list_callback(call):
+    buttons = list_factory_buttons()
+    if not buttons:
+        bot.answer_callback_query(call.id, "لا توجد أزرار منشورة بعد.", show_alert=True)
+        return
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    for row in buttons:
+        markup.add(types.InlineKeyboardButton(f"▶️ {row[1]}", callback_data=f'fb_pick_{row[0]}'))
+    markup.add(types.InlineKeyboardButton('🔙 العودة إلى الرئيسي', callback_data='back_to_main'))
+    text = "🧩 *بوتات جاهزة*\n\nاختر الزر، وبعدها ابعت التوكن الخاص ببوتك (من @BotFather). البوت هيشتغل على حسابك انت."
+    try:
+        bot.edit_message_text(text, call.message.chat.id, call.message.message_id, reply_markup=markup, parse_mode='Markdown')
+    except telebot.apihelper.ApiTelegramException as e:
+        if "message is not modified" not in str(e): raise
+    bot.answer_callback_query(call.id)
+
+def fb_manage_callback(call):
+    _render_fb_manage(call)
+    bot.answer_callback_query(call.id)
+
+def _render_fb_manage(call):
+    buttons = list_factory_buttons()
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    if not buttons:
+        text = "🗂 *إدارة أزرار البوتات*\n\nلا توجد أزرار بعد. اضغط «➕ إضافة زر بوت» لإنشاء أول زر."
+    else:
+        text = "🗂 *إدارة أزرار البوتات*\n\n" + "\n".join(_factory_button_line(row) for row in buttons)
+        for row in buttons:
+            markup.add(types.InlineKeyboardButton(f"🗑 حذف {row[1]}", callback_data=f'fb_del_{row[0]}'))
+    markup.add(types.InlineKeyboardButton('➕ إضافة زر بوت', callback_data='fb_add'))
+    markup.add(types.InlineKeyboardButton('🔙 لوحة الأدمن', callback_data='admin_panel'))
+    try:
+        bot.edit_message_text(text, call.message.chat.id, call.message.message_id, reply_markup=markup, parse_mode='Markdown')
+    except telebot.apihelper.ApiTelegramException as e:
+        if "message is not modified" not in str(e): raise
+
+def fb_add_init_callback(call):
+    PENDING_INPUT[call.from_user.id] = {'kind': 'fb_name'}
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id,
+                     "➕ *إضافة زر بوت*\n\nابعت اسم الزر اللي هيظهر للمستخدمين (مثال: بوت مرحبا).",
+                     parse_mode='Markdown')
+
+def handle_factory_button_file(message):
+    """يستقبل ملف الزر من الأدمن ويحفظه في مجلد الأزرار"""
+    user_id = message.from_user.id
+    pending = PENDING_INPUT.get(user_id) or {}
+    if not pending.get('label'):
+        PENDING_INPUT.pop(user_id, None)
+        bot.reply_to(message, "⚠️ انتهت خطوة الإضافة. ابدأ من جديد: لوحة الأدمن ← ➕ إضافة زر بوت.")
+        return
+    doc = message.document
+    file_name = safe_filename(doc.file_name)
+    ext = os.path.splitext(file_name)[1].lower()
+    if ext not in ['.py', '.js', '.php']:
+        bot.reply_to(message, "⚠️ ملف الزر لازم يكون `.py` أو `.js` أو `.php`.")
+        return
+    if doc.file_size and doc.file_size > 5 * 1024 * 1024:
+        bot.reply_to(message, "⚠️ الملف كبير جداً (الحد 5 ميغابايت).")
+        return
+    label = pending['label']
+    button_id = None
+    try:
+        info = bot.get_file(doc.file_id)
+        content = bot.download_file(info.file_path)
+        button_id = create_factory_button(label, file_name, ext[1:], user_id)
+        target = os.path.join(factory_button_dir(button_id), file_name)
+        with open(target, 'wb') as fh:
+            fh.write(content)
+    except Exception as e:
+        logger.error(f"factory button upload failed: {e}", exc_info=True)
+        bot.reply_to(message, f"❌ فشل حفظ ملف الزر: {e}")
+        return
+    finally:
+        PENDING_INPUT.pop(user_id, None)
+    bot.reply_to(message, f"✅ تم نشر الزر «{label}» (`{file_name}`). المستخدمون هيشوفوه في «🧩 بوتات جاهزة».", parse_mode='Markdown')
+
+def fb_pick_callback(call):
+    try:
+        button_id = int(call.data.split('_', 2)[2])
+    except (ValueError, IndexError):
+        bot.answer_callback_query(call.id, "زر غير صالح.", show_alert=True); return
+    row = get_factory_button(button_id)
+    if not row:
+        bot.answer_callback_query(call.id, "الزر غير موجود.", show_alert=True); return
+    PENDING_INPUT[call.from_user.id] = {'kind': 'fb_token', 'button_id': button_id}
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id,
+                     f"🔑 ابعت التوكن الخاص ببوتك للزر «{row[1]}».\nالشكل: `123456789:AA...`\n"
+                     "التوكن بيتخزن في مجلدك انت بس، وبيتمرر للبوت وقت التشغيل كمتغير بيئة.",
+                     parse_mode='Markdown')
+
+def fb_delete_callback(call):
+    try:
+        button_id = int(call.data.split('_', 2)[2])
+    except (ValueError, IndexError):
+        bot.answer_callback_query(call.id, "زر غير صالح.", show_alert=True); return
+    delete_factory_button(button_id)
+    bot.answer_callback_query(call.id, "تم حذف الزر.")
+    _render_fb_manage(call)
+
+def handle_factory_token_text(message):
+    """يستقبل توكن المستخدم لزر جاهز، ينسخ ملف الزر لمجلده ويشغله بتوكنه"""
+    user_id = message.from_user.id
+    pending = PENDING_INPUT.pop(user_id, None) or {}
+    button_id = pending.get('button_id')
+    row = get_factory_button(button_id) if button_id else None
+    if not row:
+        bot.reply_to(message, "⚠️ الزر غير موجود. ابدأ من «🧩 بوتات جاهزة».")
+        return
+    token = (message.text or '').strip()
+    if not TOKEN_RE.search(token):
+        PENDING_INPUT[user_id] = pending
+        bot.reply_to(message, "⚠️ صيغة التوكن غير صحيحة. الشكل المطلوب: `123456789:AA...`", parse_mode='Markdown')
+        return
+    _bid, label, entry, ftype, _cb, _cc = row
+    source = os.path.join(factory_button_dir(_bid), entry)
+    if not os.path.isfile(source):
+        bot.reply_to(message, f"❌ ملف الزر «{label}» مش موجود على السيرفر. كلّم الأدمن.")
+        return
+    limit = float('inf') if (user_id == OWNER_ID or user_id in admin_ids) else get_user_file_limit(user_id)
+    if get_user_file_count(user_id) >= limit:
+        limit_str = "غير محدود" if limit == float('inf') else str(limit)
+        bot.reply_to(message, f"⚠️ وصلت إلى حد الملفات ({limit_str}). احذف ملف عبر /checkfiles وحاول تاني.")
+        return
+    user_folder = get_user_folder(user_id)
+    new_name = safe_filename(f"factory_{_bid}_{entry}")
+    target = os.path.join(user_folder, new_name)
+    try:
+        shutil.copyfile(source, target)
+        save_user_file(user_id, new_name, ftype, FILE_STATUS_APPROVED)
+        set_factory_token(user_folder, new_name, token)
+    except Exception as e:
+        logger.error(f"factory button install failed for {user_id}: {e}", exc_info=True)
+        bot.reply_to(message, f"❌ فشل تركيب الزر: {e}")
+        return
+    bot.reply_to(message, f"✅ تم تركيب «{label}» باسم `{new_name}` وتوكنك محفوظ في مجلدك.\nتقدر تشغله من هنا:",
+                 parse_mode='Markdown', reply_markup=create_control_buttons(user_id, new_name, False))
+
+
+@bot.message_handler(func=lambda message: message.from_user.id in PENDING_INPUT and bool(message.text))
+def handle_factory_pending_text(message):
+    pending = PENDING_INPUT.get(message.from_user.id) or {}
+    kind = pending.get('kind')
+    try:
+        if kind == 'fb_name':
+            label = (message.text or '').strip()
+            if len(label) < 2 or len(label) > 60:
+                bot.reply_to(message, "⚠️ الاسم لازم يكون من 2 إلى 60 حرف. ابعت الاسم تاني.")
+                return
+            PENDING_INPUT[message.from_user.id] = {'kind': 'fb_file', 'label': label}
+            bot.reply_to(message, f"📤 تمام، الزر «{label}».\nابعت ملف البوت نفسه (`.py` أو `.js` أو `.php`).",
+                         parse_mode='Markdown')
+        elif kind == 'fb_token':
+            handle_factory_token_text(message)
+        else:
+            PENDING_INPUT.pop(message.from_user.id, None)
+    except Exception as e:
+        logger.error(f"pending text handler error: {e}", exc_info=True)
+        bot.reply_to(message, "❌ حصل خطأ أثناء تنفيذ الخطوة. ابدأ من جديد.")
 
 # --- Main Execution ---
 if __name__ == '__main__':

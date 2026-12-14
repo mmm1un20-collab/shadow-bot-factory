@@ -199,7 +199,12 @@ test('حصانة اللوحة: أسماء ملفات آمنة، فك ZIP محص�
   assert.ok(source.includes('file_name = safe_filename(doc.file_name)'), 'اسم الملف المرفوع يُنقّى');
   assert.ok(source.includes("startswith(os.path.abspath(temp_dir) + os.sep)"), 'فك ZIP محصور داخل المجلد');
   assert.ok(source.includes("'--target', user_deps_dir(user_folder)"), 'تثبيت المكتبات داخل مجلد المستخدم');
-  assert.ok(source.includes('env=script_env(user_folder)'), 'تشغيل السكربت ببيئة المستخدم');
+  assert.ok(source.includes('script_env(user_folder, file_name)'), 'تشغيل السكربت ببيئة المستخدم + توكن الزر');
+  assert.ok(source.includes("php_bin = os.environ.get('PHP_BINARY') or shutil.which('php')"), 'مسار PHP يُحل قبل التشغيل');
+  assert.ok(source.includes('def run_php_script('), 'مشغّل PHP موجود');
+  assert.ok(source.includes('def create_factory_button(') && source.includes('def get_factory_button('), 'أزرار البوتات الجاهزة موجودة');
+  assert.ok(source.includes("PENDING_INPUT[call.from_user.id] = {'kind': 'fb_token'"), 'خطوة توكن المستخدم موجودة');
+  assert.ok(source.includes("os.chmod(path, 0o600)"), 'ملف التوكن بصلاحية 600');
 });
 
 test('دوال اللوحة تعمل فعلياً (تنقية الاسم + مجلد المكتبات + PYTHONPATH)', (t) => {

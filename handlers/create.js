@@ -403,3 +403,5 @@ module.exports.renderTemplatePicker = renderTemplatePicker;
 module.exports.renderTemplateDetails = renderTemplateDetails;
 module.exports.ensureCanCreate = ensureCanCreate;
 module.exports.askName = askName;
+module.exports.doCreate = doCreate;
+module.exports.renderConfirm = renderConfirm;
